@@ -74,7 +74,10 @@ export function evidenceReader(directory,request=fetch){
   await writeFile(path,JSON.stringify(saved)+'\n',{flag:'wx',mode:0o600});return saved;
  };
 }
-export async function retain({out,throughWeek,request=fetch}){
+const localRun = Symbol("local collection");
+export async function retain({out,throughWeek,request=fetch,permit}){
+ if (request === fetch) assert.ok(!process.env.GITHUB_ACTIONS && !process.env.CI && permit === localRun,
+   'Use the private CLI for live collection');
  await mkdir(out,{recursive:true,mode:0o700});
  let base=await read(new URL('app/lib/stats-v2/cfb-player-history.json',root)),metadata=await read(new URL('app/lib/stats-v2/cfb-season-metadata.json',root));
  assert.equal(metadata.historySha256,historyHash(base),'Retained base fingerprint mismatch');
@@ -116,14 +119,116 @@ export async function retain({out,throughWeek,request=fetch}){
   const result=prepareHandoff({base,metadata,manifest,manifestHash,report,provenance,captures,normaliseCapture});
   base=result.history;metadata=result.metadata;reviews.push(result.review);
   await writeFile(join(dir,'handoff-review.json'),JSON.stringify(result.review)+'\n');
-  console.log(JSON.stringify(result.review));
+  // The review stays in the private evidence directory.
  }
- // Publish candidate files only after the entire requested contiguous recovery validates.
+ // Write private candidate files only after the entire requested contiguous recovery validates.
  await writeFile(join(out,'cfb-player-history.json'),JSON.stringify(base)+'\n');await writeFile(join(out,'cfb-season-metadata.json'),JSON.stringify(metadata)+'\n');
  await writeFile(join(out,'retention-review.json'),JSON.stringify({throughWeek:metadata.throughWeek,reviews})+'\n');
  return {changed:true,reviews,throughWeek:metadata.throughWeek};
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
- const [out,week]=process.argv.slice(2);assert.ok(out,'Supply a private candidate/evidence directory');
- console.log(JSON.stringify(await retain({out:resolve(out),throughWeek:week===undefined?undefined:Number(week)})));
+// Only the local CLI may contact ESPN. CI uses injected fixture responses.
+import {cp, mkdtemp, readdir, realpath, symlink, lstat} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+
+const pair = ['cfb-player-history.json', 'cfb-season-metadata.json'];
+const dataPath = 'app/lib/stats-v2/';
+const fingerprint = async path => digest(await readFile(path));
+
+async function parentVersion() {
+  const meta = await read(new URL(dataPath + pair[1], root));
+  const files = {};
+  for (const path of [...pair.map(f => dataPath + f), 'app/lib/cfb-team-membership-2026.json',
+    'scripts/cfb-season-retain.mjs', 'scripts/cfb-season-normalise.mjs',
+    'scripts/cfb-season-handoff.mjs', 'package-lock.json']) {
+    files[path] = await fingerprint(new URL(path, root));
+  }
+  return {season: meta.season, throughWeek: meta.throughWeek, historySha256: meta.historySha256, files};
+}
+
+async function indexEvidence(out) {
+  const files = {}, weeks = {};
+  for (const name of (await readdir(out, {recursive:true})).sort()) {
+    if (!name.endsWith('.json')) continue;
+    const path = join(out, name);
+    files[name] = await fingerprint(path);
+    const match = /^scoreboard-(\d+)\.json$/.exec(name);
+    if (match) weeks[match[1]] = (await read(path)).value.events.map(e => e.id);
+  }
+  return {files, weeks};
+}
+
+// Stage the pair only in a fresh private copy. Never run Git or use an application .env.
+async function validatePair(dir, out, checks) {
+  const stage = join(dir, 'validation');
+  await mkdir(stage, {mode:0o700});
+  for (const item of ['app','scripts','tests','docs/data','package.json','tsconfig.json','next.config.ts','proxy.ts']) {
+    await cp(new URL(item, root), join(stage,item), {recursive:true});
+  }
+  await symlink(fileURLToPath(new URL('node_modules',root)), join(stage,'node_modules'),'dir');
+  for (const name of pair) await cp(join(out,name),join(stage,dataPath,name));
+  const tests = (await readdir(join(stage,'tests'))).filter(n => /^cfb-(season.*|stats-v2)\.test\.mjs$/.test(n));
+  assert.ok(tests.includes('cfb-season-retain.test.mjs') && tests.includes('cfb-stats-v2.test.mjs'));
+  for (const [name,args] of [
+    ['regression',['--test', ...tests.map(n => 'tests/'+n)]],
+    ['types',['node_modules/next/dist/bin/next','typegen']],
+    ['typescript',['node_modules/typescript/bin/tsc','--noEmit']]
+  ]) {
+    const result = spawnSync(process.execPath,args,{cwd:stage,encoding:'utf8',timeout:300000,
+      env:{PATH:process.env.PATH,HOME:dir,TMPDIR:dir,NEXT_TELEMETRY_DISABLED:'1'}});
+    checks[name] = result.status === 0 ? 'passed' : 'failed';
+    await writeFile(join(dir,name+'.log'), [result.stdout,result.stderr,result.error?.message].join('\n'),{mode:0o600,flag:'wx'});
+    assert.equal(result.status,0,name+' failed');
+  }
+  for (const name of pair) assert.equal(await fingerprint(join(stage,dataPath,name)),await fingerprint(join(out,name)));
+}
+
+export async function privateRun({request, throughWeek} = {}) {
+  assert.ok(!process.env.GITHUB_ACTIONS && !process.env.CI,'Private collection requires a local session');
+  const home = await realpath(homedir());
+  const base = join(home,'.aaw-cfb-candidates');
+  const checkout = await realpath(fileURLToPath(root));
+  assert.ok(base !== checkout && !base.startsWith(checkout+'/'));
+  await mkdir(base,{recursive:true,mode:0o700});
+  const info = await lstat(base);
+  assert.ok(info.isDirectory() && !(info.mode & 0o077) && info.uid === process.getuid(),'Private storage required');
+  const parent = await parentVersion();
+  const dir = await mkdtemp(join(base,'run-'));
+  const out = join(dir,'evidence');
+  await mkdir(out,{mode:0o700});
+  const manifest = {league:'CFB',season:parent.season,phase:'REG',collectedAt:new Date().toISOString(),
+    firstRequestedWeek:parent.throughWeek+1,requestedThroughWeek:throughWeek??null,acceptedParent:parent,
+    checks:{collection:'failed',regression:'not run',types:'not run',typescript:'not run'},
+    status:'quarantined',missingOrConflicting:[]};
+  console.log('Private evidence directory',dir);
+  try {
+    const result = await retain({out,throughWeek,request,permit:localRun});
+    manifest.checks.collection = 'passed';
+    if (result.changed) await validatePair(dir,out,manifest.checks);
+    assert.deepEqual(await parentVersion(),parent,'Accepted parent changed');
+    manifest.status = result.changed ? 'awaiting owner review' : 'unchanged';
+  } catch (error) {
+    manifest.missingOrConflicting.push(String(error.message));
+    throw error;
+  } finally {
+    try { Object.assign(manifest,await indexEvidence(out)); }
+    catch (error) {
+      manifest.status='quarantined';
+      manifest.missingOrConflicting.push('Evidence index incomplete: '+error.message);
+      process.exitCode=1;
+    }
+    const bytes = JSON.stringify(manifest,null,2)+'\n';
+    await writeFile(join(dir,'manifest.json'),bytes,{mode:0o600,flag:'wx'});
+    await writeFile(join(dir,'manifest.sha256'),digest(bytes)+'  manifest.json\n',{mode:0o600,flag:'wx'});
+  }
+  return manifest.status;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [flag,week,...extra] = process.argv.slice(2);
+  assert.ok(flag==='--private' && !extra.length && (week===undefined || /^(?:[1-9]|1[0-6])$/.test(week)),
+    'Usage: node scripts/cfb-season-retain.mjs --private [throughWeek]');
+  process.umask(0o077);
+  console.log(await privateRun({throughWeek:week===undefined?undefined:Number(week)}));
 }
