@@ -1,6 +1,16 @@
 name: CFB retention regression checks
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/api/player-stats/route.ts'
+      - 'app/api/scoreboard/route.ts'
+      - 'app/cfb/page.tsx'
+      - 'app/lib/cfb-week-options.ts'
+      - 'tests/cfb-week-options.test.mjs tests/cfb-weekly-data-selection.test.mjs'
+      - 'tests/cfb-weekly-data-selection.test.mjs'
+      - '.github/workflows/cfb-season-retention.yml'
 permissions:
   contents: read
 concurrency:
@@ -8,7 +18,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   regression:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
