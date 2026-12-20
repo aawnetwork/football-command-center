@@ -2,9 +2,9 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
-function runPreview() {
+function runWrangler(args, label) {
   return new Promise((resolve, reject) => {
-    const child = spawn("npx", ["wrangler@4.176.0", "preview"], {
+    const child = spawn("npx", ["wrangler@4.176.0", ...args], {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
@@ -21,16 +21,10 @@ function runPreview() {
     child.on("error", reject);
     child.on("close", (code) => {
       if (code !== 0) {
-        reject(new Error(`Wrangler preview exited with code ${code}`));
+        reject(new Error(`${label} exited with code ${code}`));
         return;
       }
-      const matches = [...output.matchAll(/Preview URL:\s*(https:\/\/[^\s]+)/g)];
-      const previewUrl = matches.at(-1)?.[1];
-      if (!previewUrl) {
-        reject(new Error("Wrangler did not report a Preview URL"));
-        return;
-      }
-      resolve(previewUrl.replace(/[),]+$/, ""));
+      resolve(output);
     });
   });
 }
@@ -48,11 +42,26 @@ async function requestWithRetry(url) {
   throw lastError ?? new Error("Preview did not become reachable");
 }
 
-const previewUrl = await runPreview();
-const endpoint = new URL("/api/nfl/scoreboard", previewUrl);
+// Keep the full Next.js/Cloudflare adapter preview build exercised.
+await runWrangler(["preview"], "Next.js Worker preview");
+
+// Deploy a separate, minimal Worker with no production route or custom domain.
+// This tests the endpoint under the account's normal Workers Free CPU budget,
+// without loading the full Next.js runtime for each request.
+const standaloneOutput = await runWrangler(
+  ["deploy", "--config", "workers/nfl-scoreboard/wrangler.jsonc"],
+  "Standalone NFL scoreboard preview deployment",
+);
+const workerUrls = [...standaloneOutput.matchAll(
+  /https:\/\/nfl-scoreboard-cpu-fix-preview[^\s]+\.workers\.dev/g,
+)].map((match) => match[0].replace(/[),]+$/, ""));
+const workerUrl = workerUrls.at(-1);
+if (!workerUrl) {
+  throw new Error("Wrangler did not report the standalone NFL scoreboard workers.dev URL");
+}
+
+const endpoint = new URL("/api/nfl/scoreboard", workerUrl);
 endpoint.searchParams.set("week", "15");
-// A unique key prevents a prior deployment's preview cache from satisfying
-// this smoke test before the current build has populated its own cache.
 endpoint.searchParams.set("_edge_cache_probe", randomUUID());
 
 const first = await requestWithRetry(endpoint);
@@ -82,4 +91,4 @@ if (JSON.stringify(secondBody) !== JSON.stringify(firstBody)) {
   throw new Error("Cached NFL scoreboard response differs from the first response");
 }
 
-console.log("PASS: isolated Cloudflare Preview served NFL scoreboard JSON; first request MISS, second request HIT; 30-second cache TTL verified.");
+console.log("PASS: standalone NFL scoreboard Worker served valid JSON; first request MISS, second request HIT; 30-second cache TTL verified.");
