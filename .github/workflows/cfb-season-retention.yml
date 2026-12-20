@@ -12,21 +12,10 @@ on:
       - 'tests/cfb-weekly-data-selection.test.mjs'
       - 'tests/cfb-espn-weekly-source.test.mjs'
       - '.github/workflows/cfb-season-retention.yml'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'app/api/player-stats/route.ts'
-      - 'app/api/scoreboard/route.ts'
-      - 'app/cfb/page.tsx'
-      - 'app/lib/cfb-week-options.ts'
-      - 'tests/cfb-week-options.test.mjs'
-      - 'tests/cfb-weekly-data-selection.test.mjs'
-      - 'tests/cfb-espn-weekly-source.test.mjs'
-      - '.github/workflows/cfb-season-retention.yml'
 permissions:
   contents: read
 concurrency:
-  group: cfb-season-retention
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   regression:
