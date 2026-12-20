@@ -31,6 +31,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Install pinned Cloudflare build tools for config typecheck
+        run: npm install --no-save --no-package-lock @opennextjs/cloudflare@1.20.18 wrangler@4.176.0
+
       - name: Generate Next.js route types
         run: npx next typegen
 
