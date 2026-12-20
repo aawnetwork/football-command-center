@@ -31,11 +31,16 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Generate Next.js route types
+        run: npx next typegen
+
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
 
       - name: Run repository test files
+        if: always() && !cancelled()
         run: node --test tests/*.test.mjs
 
       - name: Build Next.js production application
+        if: always() && !cancelled()
         run: npm run build
