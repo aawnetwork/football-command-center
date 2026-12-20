@@ -23,7 +23,9 @@ async function loadPlayerStats(request: Request) {
   const { searchParams } = new URL(request.url);
   const week = searchParams.get("week");
   const teamView = searchParams.get("view") === "teams";
-  if (teamView && week !== null && (!/^[1-9]\d*$/.test(week) || Number(week)>16)) return NextResponse.json({error:"Invalid team week"},{status:400});
+  const requestedWeek = week === null ? null : Number(week);
+  if (week !== null && (!/^\d+$/.test(week) || requestedWeek! > 16)) return NextResponse.json({error:"Invalid CFB week"},{status:400});
+  if (teamView && requestedWeek === 0) return NextResponse.json({error:"Week 0 team statistics are not available"},{status:400});
   if(teamView && week==='7') {
     const {default:snapshot}=await import('../../lib/cfb-team-week7-2026.json');
     return NextResponse.json(snapshot);
