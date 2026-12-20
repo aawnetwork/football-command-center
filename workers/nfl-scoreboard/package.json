@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build:cloudflare": "npx wrangler@4.176.0 deploy --dry-run --outdir .wrangler-out"
+    "build:cloudflare": "npm install --no-save --no-package-lock wrangler@4.176.0 && npx wrangler@4.176.0 deploy --dry-run --outdir .wrangler-out"
   }
 }
