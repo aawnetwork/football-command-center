@@ -499,7 +499,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
         const response = await fetch(
           selectedWeek === null
             ? "/api/player-stats"
-            : `/api/player-stats?week=${selectedWeek === 0 ? 1 : selectedWeek}`
+            : `/api/player-stats?week=${selectedWeek}`
         );
 
         if (!response.ok) {
