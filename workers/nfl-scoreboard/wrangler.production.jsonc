@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nfl-scoreboard-cpu-fix",
+  "main": "./index.ts",
+  "compatibility_date": "2026-12-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "hub.aawnetwork.co.uk/api/nfl/scoreboard",
+      "zone_name": "aawnetwork.co.uk"
+    },
+    {
+      "pattern": "desk.aawnetwork.co.uk/api/nfl/scoreboard",
+      "zone_name": "aawnetwork.co.uk"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
