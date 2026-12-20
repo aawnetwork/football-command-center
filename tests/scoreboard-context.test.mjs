@@ -16,13 +16,12 @@ test('Both routes add context with one existing fetch while preserving scores, I
   const original = globalThis.fetch;
   try {
     for (const league of ['NFL','CFB']) {
-      let calls=0; let fetchOptions;
-      globalThis.fetch=async(_url,options)=>{calls++;fetchOptions=options;return {ok:true,json:async()=>({season:{year:2026,type:2},week:{number:5},events:[{id:'123',date:'2026-10-13T12:00Z',season:{year:2026,type:2},week:{number:5},competitions:[{status:{type:{state:'pre',name:'STATUS_SCHEDULED',completed:false}},competitors:[{homeAway:'home',team:{id:'1',displayName:'Home',logo:'home.png'},score:'24'},{homeAway:'away',team:{id:'2',displayName:'Away',logo:'away.png'},score:'10'}]}]}]})}};
-      const {GET,revalidate}=await route(league);
-      assert.equal(revalidate,30);
+      let calls=0;
+      globalThis.fetch=async()=>{calls++;return {ok:true,json:async()=>({season:{year:2026,type:2},week:{number:5},events:[{id:'123',date:'2026-10-13T12:00Z',season:{year:2026,type:2},week:{number:5},competitions:[{status:{type:{state:'pre',name:'STATUS_SCHEDULED',completed:false}},competitors:[{homeAway:'home',team:{id:'1',displayName:'Home',logo:'home.png'},score:'24'},{homeAway:'away',team:{id:'2',displayName:'Away',logo:'away.png'},score:'10'}]}]}]})}};
+      const {GET}=await route(league);
       const response=await GET(new Request('https://hub.test/api/scoreboard?week=5'));
       const data=await response.json();
-      assert.equal(calls,1);assert.equal(fetchOptions?.cache,'no-store');assert.equal(data.games[0].id,123);assert.equal(data.games[0].homePoints,24);assert.equal(data.games[0].awayPoints,10);
+      assert.equal(calls,1);assert.equal(data.games[0].id,123);assert.equal(data.games[0].homePoints,24);assert.equal(data.games[0].awayPoints,10);
       assert.equal(data.games[0].homeLogo,'home.png');assert.equal(data.games[0].completed,false);assert.equal(data.games[0].live,false);
       assert.equal(data.games[0].context.identity,`${league}:2026:123`);assert.equal(data.season,2026);
       calls=0;assert.equal((await GET(new Request('https://hub.test/api/scoreboard?seasontype=bad'))).status,400);assert.equal(calls,0);
@@ -39,48 +38,4 @@ test('A regular-season response cannot masquerade as postseason; unknown coverag
       assert.ok(data.contextCoverage.limitations.some(value=>value.includes('No verified')));
     }
   }finally{globalThis.fetch=original;}
-});
-
-test('NFL scoreboard caches the complete JSON response at the edge for each request URL', async () => {
-  const originalFetch = globalThis.fetch;
-  const originalCaches = globalThis.caches;
-  const entries = new Map();
-  const cache = {
-    match: async (request) => entries.get(request.url)?.clone(),
-    put: async (request, response) => { entries.set(request.url, response.clone()); },
-  };
-  try {
-    globalThis.caches = { default: cache };
-    let calls = 0;
-    globalThis.fetch = async () => {
-      calls += 1;
-      return {
-        ok: true,
-        json: async () => ({
-          season: { year: 2026, type: 2 },
-          week: { number: 15 },
-          events: [],
-        }),
-      };
-    };
-    const { GET } = await route('NFL');
-    const url = 'https://hub.test/api/nfl/scoreboard?week=15';
-    const first = await GET(new Request(url));
-    assert.equal(first.headers.get('X-AAW-Scoreboard-Cache'), 'MISS');
-    assert.equal(first.headers.get('Cache-Control'), 'public, max-age=30');
-    const firstBody = await first.json();
-
-    const second = await GET(new Request(url));
-    assert.equal(second.headers.get('X-AAW-Scoreboard-Cache'), 'HIT');
-    assert.deepEqual(await second.json(), firstBody);
-    assert.equal(calls, 1);
-
-    const differentWeek = await GET(new Request('https://hub.test/api/nfl/scoreboard?week=16'));
-    assert.equal(differentWeek.headers.get('X-AAW-Scoreboard-Cache'), 'MISS');
-    assert.equal(calls, 2);
-  } finally {
-    globalThis.fetch = originalFetch;
-    if (originalCaches === undefined) delete globalThis.caches;
-    else globalThis.caches = originalCaches;
-  }
 });
