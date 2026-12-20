@@ -1037,7 +1037,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                   <button
                     key={week}
                     type="button"
-                    aria-pressed={(selectedWeek ?? currentWeek) === week}
+                    aria-pressed={(selectedWeek ?? currentWeek ?? 1) === week}
                     onClick={() => setSelectedWeek(week)}
                     style={{
                       padding: "10px 16px",
@@ -1245,8 +1245,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
           onChange={setPerformancePosition}
         />
 
-        {currentWeek !== null && (
-          <div
+        <div
             className="cc-week-strip centre-filter-controls" role="group" aria-label="Performance week"
             style={{
               display: "flex",
@@ -1646,7 +1645,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
             selectedCategory={selectedCategory}
             onCategoryChange={setSelectedCategory}
             weekSelector={
-              statsMode === "weekly" && (currentWeek !== null || (teamWeekly && weeklyTeams !== null)) ? (
+              statsMode === "weekly" ? (
                 <div className="stats-panel-week-selector">
                   <span>Week</span>
                   {teamWeekly && <button aria-pressed={teamWeek===null} onClick={()=>setTeamWeek(null)}>Current Week</button>}
