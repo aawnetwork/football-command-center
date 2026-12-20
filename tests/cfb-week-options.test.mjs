@@ -21,7 +21,7 @@ test('the selector extends if a verified current regular week exceeds the known 
 });
 
 test('all three CFB week selectors use the shared full-season options', () => {
-  assert.equal((page.match(/cfbRegularWeekOptions\\(/g) ?? []).length, 3);
-  assert.match(page, /cfbRegularWeekOptions\\(currentWeek, true\\)/);
-  assert.match(page, /cfbRegularWeekOptions\\(teamWeekly \\?/);
+  assert.equal(page.split('cfbRegularWeekOptions(').length - 1, 3);
+  assert.ok(page.includes('cfbRegularWeekOptions(currentWeek, true)'));
+  assert.ok(page.includes('cfbRegularWeekOptions(teamWeekly ? Math.max('));
 });
