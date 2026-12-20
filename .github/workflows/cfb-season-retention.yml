@@ -31,7 +31,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      # Only committed fixtures run here. Private collection stays on the owner's machine.
+      # Read-only local fixtures and live ESPN source checks; no account data is changed.
       - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs tests/cfb-week-options.test.mjs tests/cfb-weekly-data-selection.test.mjs tests/cfb-espn-weekly-source.test.mjs
       - run: node_modules/.bin/next typegen
       - run: node_modules/.bin/tsc --noEmit
