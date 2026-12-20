@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OpenNext 1.20.18 can bundle the CommonJS "cookie" module with named
+// OpenNext 1.20.7 can bundle the CommonJS "cookie" module with named
 // exports only while its edge converter calls default.parse. Correct only
 // that generated converter expression, and fail closed on an unknown layout.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -13,6 +13,10 @@ const occurrences = source.split(broken).length - 1;
 
 if (occurrences === 0 && source.includes(fixed)) {
   console.log("OpenNext cookie converter already corrected");
+  process.exit(0);
+}
+if (occurrences === 0 && !source.includes("import_cookie.default.parse")) {
+  console.log("No affected OpenNext cookie converter is present");
   process.exit(0);
 }
 if (occurrences !== 1) {
