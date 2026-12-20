@@ -1,5 +1,4 @@
 // Cloudflare Build smoke test for the isolated NFL scoreboard Worker.
-#!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
