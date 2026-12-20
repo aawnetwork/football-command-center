@@ -40,6 +40,9 @@ jobs:
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
 
+      - name: Run NFL/CFB scoreboard regression tests
+        run: node --test tests/scoreboard-context.test.mjs
+
       - name: Run repository test files
         if: always() && !cancelled()
         run: node --test tests/*.test.mjs
