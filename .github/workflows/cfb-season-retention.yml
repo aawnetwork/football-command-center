@@ -10,6 +10,7 @@ on:
       - 'app/lib/cfb-week-options.ts'
       - 'tests/cfb-week-options.test.mjs'
       - 'tests/cfb-weekly-data-selection.test.mjs'
+      - 'tests/cfb-espn-weekly-source.test.mjs'
       - '.github/workflows/cfb-season-retention.yml'
 permissions:
   contents: read
@@ -31,6 +32,6 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       # Only committed fixtures run here. Private collection stays on the owner's machine.
-      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs tests/cfb-week-options.test.mjs tests/cfb-weekly-data-selection.test.mjs
+      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs tests/cfb-week-options.test.mjs tests/cfb-weekly-data-selection.test.mjs tests/cfb-espn-weekly-source.test.mjs
       - run: node_modules/.bin/next typegen
       - run: node_modules/.bin/tsc --noEmit
