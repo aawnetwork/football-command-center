@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// OpenNext 1.20.7 can bundle the CommonJS "cookie" module with named
-// exports only while its edge converter calls default.parse. Correct only
-// that generated converter expression, and fail closed on an unknown layout.
+// Guarded compatibility patch for a known OpenNext cookie-converter bundle
+// shape. It changes only the exact affected expression and fails closed if
+// a related but unexpected converter expression appears.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
