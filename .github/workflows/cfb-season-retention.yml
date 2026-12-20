@@ -22,6 +22,6 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       # Only committed fixtures run here. Private collection stays on the owner's machine.
-      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs
+      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs tests/cfb-week-options.test.mjs
       - run: node_modules/.bin/next typegen
       - run: node_modules/.bin/tsc --noEmit
