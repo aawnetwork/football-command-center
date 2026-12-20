@@ -49,29 +49,32 @@ const workerUrls = [...output.matchAll(
 const workerUrl = workerUrls.at(-1);
 if (!workerUrl) throw new Error("Wrangler did not report the standalone Worker URL");
 
-const endpoint = new URL("/api/nfl/scoreboard", workerUrl);
-endpoint.searchParams.set("week", "15");
-endpoint.searchParams.set("_edge_cache_probe", randomUUID());
+for (const scenario of [{ name: "default scoreboard", week: null }, { name: "week 15", week: "15" }]) {
+  const endpoint = new URL("/api/nfl/scoreboard", workerUrl);
+  if (scenario.week) endpoint.searchParams.set("week", scenario.week);
+  endpoint.searchParams.set("_edge_cache_probe", randomUUID());
 
-const first = await requestWithRetry(endpoint);
-if (!first.ok) throw new Error(`First scoreboard request returned HTTP ${first.status}`);
-if (first.headers.get("X-AAW-Scoreboard-Cache") !== "MISS") {
-  throw new Error("First scoreboard request was not a cache MISS");
-}
-if (first.headers.get("Cache-Control") !== "public, max-age=30") {
-  throw new Error("Scoreboard response did not advertise the 30-second edge TTL");
-}
-const firstBody = await first.json();
-if (!Array.isArray(firstBody.games)) throw new Error("Scoreboard response shape is invalid");
+  const first = await requestWithRetry(endpoint);
+  if (!first.ok) throw new Error(`First ${scenario.name} request returned HTTP ${first.status}`);
+  if (first.headers.get("X-AAW-Scoreboard-Cache") !== "MISS") {
+    throw new Error(`First ${scenario.name} request was not a cache MISS`);
+  }
+  if (first.headers.get("Cache-Control") !== "public, max-age=30") {
+    throw new Error(`${scenario.name} response did not advertise the 30-second edge TTL`);
+  }
+  const firstBody = await first.json();
+  if (!Array.isArray(firstBody.games)) throw new Error(`${scenario.name} response shape is invalid`);
 
-const second = await requestWithRetry(endpoint);
-if (!second.ok) throw new Error(`Second scoreboard request returned HTTP ${second.status}`);
-if (second.headers.get("X-AAW-Scoreboard-Cache") !== "HIT") {
-  throw new Error("Second scoreboard request did not hit the Cloudflare edge cache");
-}
-const secondBody = await second.json();
-if (JSON.stringify(secondBody) !== JSON.stringify(firstBody)) {
-  throw new Error("Cached scoreboard response differs from the original response");
+  const second = await requestWithRetry(endpoint);
+  if (!second.ok) throw new Error(`Second ${scenario.name} request returned HTTP ${second.status}`);
+  if (second.headers.get("X-AAW-Scoreboard-Cache") !== "HIT") {
+    throw new Error(`Second ${scenario.name} request did not hit the Cloudflare edge cache`);
+  }
+  const secondBody = await second.json();
+  if (JSON.stringify(secondBody) !== JSON.stringify(firstBody)) {
+    throw new Error(`Cached ${scenario.name} response differs from the original response`);
+  }
+  console.log(`PASS: ${scenario.name} cache MISS then HIT; 30-second TTL verified.`);
 }
 
-console.log("PASS: standalone NFL scoreboard Worker served JSON; first request MISS, second request HIT; 30-second TTL verified.");
+console.log("PASS: standalone NFL scoreboard Worker passed both default and week-specific runtime smoke tests.");
