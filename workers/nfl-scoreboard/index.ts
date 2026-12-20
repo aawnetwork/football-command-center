@@ -57,7 +57,7 @@ export default {
       if (selection.season !== undefined) scoreboardUrl.searchParams.set("year", String(selection.season));
       if (selection.week !== undefined) scoreboardUrl.searchParams.set("week", String(selection.week));
 
-      const upstream = await fetch(scoreboardUrl, { cf: { cacheTtl: 0, cacheEverything: false } });
+      const upstream = await fetch(scoreboardUrl, { cache: "no-store" });
       if (!upstream.ok) {
         return json({
           error: "ESPN NFL scoreboard request failed.",
