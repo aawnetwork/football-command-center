@@ -68,6 +68,7 @@ async function loadPlayerStats(request: Request) {
       if (requestedWeek === 1) return typeof event.date === "string" && event.date >= CFB_2026_WEEK_ZERO_CUTOFF;
       return true;
     });
+    const selectedScoreboard = { ...scoreboard, events };
     const competitionsByGame = new Map<number, Parameters<typeof isTeamPlaying>[0]>();
     for (const event of events) {
       const gameId = Number(event.id);
@@ -126,7 +127,7 @@ async function loadPlayerStats(request: Request) {
 
     if (teamView) {
       const { projectCfbWeeklyTeams } = await import("../../lib/cfb-weekly-team-stats");
-      return NextResponse.json(projectCfbWeeklyTeams(scoreboard, summaries.map(result => result?.summary ?? null), week === null ? null : Number(week)), {headers:{"Cache-Control":"no-store"}});
+      return NextResponse.json(projectCfbWeeklyTeams(selectedScoreboard, summaries.map(result => result?.summary ?? null), week === null ? null : Number(week)), {headers:{"Cache-Control":"no-store"}});
     }
 
     for (const result of summaries) {
