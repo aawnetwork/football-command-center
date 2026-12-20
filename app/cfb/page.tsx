@@ -1044,15 +1044,15 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                       borderRadius: "8px",
                       border: "1px solid",
                       borderColor:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent)"
                           : "var(--cc-border-strong)",
                       background:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent-soft)"
                           : "var(--cc-surface)",
                       color:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-text)"
                           : "var(--cc-muted)",
                       fontWeight: 900,
@@ -1259,22 +1259,22 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                   <button
                     key={week}
                     type="button"
-                    aria-pressed={(selectedWeek ?? currentWeek) === week}
+                    aria-pressed={(selectedWeek ?? currentWeek ?? 1) === week}
                     onClick={() => setSelectedWeek(week)}
                     style={{
                       padding: "10px 16px",
                       borderRadius: "8px",
                       border: "1px solid",
                       borderColor:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent)"
                           : "var(--cc-border-strong)",
                       background:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent-soft)"
                           : "var(--cc-surface)",
                       color:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-text)"
                           : "var(--cc-muted)",
                       fontWeight: 900,
@@ -1286,7 +1286,6 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                 )
               )}
           </div>
-        )}
 
             <div>
               {showMilestones && milestones.length > 0 && (
@@ -1653,7 +1652,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                     return (
                       <button
                         key={week}
-                        aria-pressed={teamWeekly ? teamWeek===week : (selectedWeek ?? currentWeek) === week}
+                        aria-pressed={teamWeekly ? teamWeek===week : (selectedWeek ?? currentWeek ?? 1) === week}
                     onClick={() => teamWeekly ? setTeamWeek(week) : setSelectedWeek(week)}
                       >
                         {week}
