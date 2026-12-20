@@ -58,6 +58,7 @@ import type {
 } from "../lib/cfb-helpers";
 import { findCfbRivalry } from "../lib/cfb-rivalries";
 import { mergeLiveSeasonStats } from "../lib/cfb-live-season";
+import { cfbRegularWeekOptions } from "../lib/cfb-week-options";
 import { rivalries } from "./data/rivalries";
 import type { BroadcastAvailability } from "../lib/broadcast-availability";
 import { getScoreboardRefreshDelay } from "../lib/scoreboard-refresh";
@@ -1031,9 +1032,8 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                 flexWrap: "wrap",
               }}
             >
-              {Array.from(
-                { length: currentWeek + 1 },
-                (_, week) => (
+              {cfbRegularWeekOptions(currentWeek, true).map(
+                (week) => (
                   <button
                     key={week}
                     type="button"
@@ -1255,9 +1255,8 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
               marginBottom: "28px",
             }}
           >
-              {Array.from(
-                { length: currentWeek + 1 },
-                (_, week) => (
+              {cfbRegularWeekOptions(currentWeek, true).map(
+                (week) => (
                   <button
                     key={week}
                     type="button"
@@ -1651,8 +1650,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                 <div className="stats-panel-week-selector">
                   <span>Week</span>
                   {teamWeekly && <button aria-pressed={teamWeek===null} onClick={()=>setTeamWeek(null)}>Current Week</button>}
-                  {Array.from({ length: teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : (currentWeek??0) + 1 }, (_, index) => {
-                    const week=teamWeekly?index+1:index;
+                  {cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, !teamWeekly).map((week) => {
                     return (
                       <button
                         key={week}
