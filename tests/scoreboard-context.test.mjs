@@ -16,12 +16,13 @@ test('Both routes add context with one existing fetch while preserving scores, I
   const original = globalThis.fetch;
   try {
     for (const league of ['NFL','CFB']) {
-      let calls=0;
-      globalThis.fetch=async()=>{calls++;return {ok:true,json:async()=>({season:{year:2026,type:2},week:{number:5},events:[{id:'123',date:'2026-10-13T12:00Z',season:{year:2026,type:2},week:{number:5},competitions:[{status:{type:{state:'pre',name:'STATUS_SCHEDULED',completed:false}},competitors:[{homeAway:'home',team:{id:'1',displayName:'Home',logo:'home.png'},score:'24'},{homeAway:'away',team:{id:'2',displayName:'Away',logo:'away.png'},score:'10'}]}]}]})}};
-      const {GET}=await route(league);
+      let calls=0; let fetchOptions;
+      globalThis.fetch=async(_url,options)=>{calls++;fetchOptions=options;return {ok:true,json:async()=>({season:{year:2026,type:2},week:{number:5},events:[{id:'123',date:'2026-10-13T12:00Z',season:{year:2026,type:2},week:{number:5},competitions:[{status:{type:{state:'pre',name:'STATUS_SCHEDULED',completed:false}},competitors:[{homeAway:'home',team:{id:'1',displayName:'Home',logo:'home.png'},score:'24'},{homeAway:'away',team:{id:'2',displayName:'Away',logo:'away.png'},score:'10'}]}]}]})}};
+      const {GET,revalidate}=await route(league);
+      assert.equal(revalidate,30);
       const response=await GET(new Request('https://hub.test/api/scoreboard?week=5'));
       const data=await response.json();
-      assert.equal(calls,1);assert.equal(data.games[0].id,123);assert.equal(data.games[0].homePoints,24);assert.equal(data.games[0].awayPoints,10);
+      assert.equal(calls,1);assert.equal(fetchOptions?.next?.revalidate,30);assert.equal(data.games[0].id,123);assert.equal(data.games[0].homePoints,24);assert.equal(data.games[0].awayPoints,10);
       assert.equal(data.games[0].homeLogo,'home.png');assert.equal(data.games[0].completed,false);assert.equal(data.games[0].live,false);
       assert.equal(data.games[0].context.identity,`${league}:2026:123`);assert.equal(data.season,2026);
       calls=0;assert.equal((await GET(new Request('https://hub.test/api/scoreboard?seasontype=bad'))).status,400);assert.equal(calls,0);
