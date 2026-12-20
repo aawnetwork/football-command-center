@@ -1,0 +1,8 @@
+{
+  "name": "nfl-scoreboard-cpu-fix-preview",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:cloudflare": "npx wrangler@4.176.0 deploy --dry-run --outdir .wrangler-out"
+  }
+}
