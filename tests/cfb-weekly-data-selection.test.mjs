@@ -75,7 +75,7 @@ test('weekly player Stats requests the explicit 2026 week and returns only that 
         season: { year: 2026, type: 2 },
         events: events.filter(item => {
           const requested = Number(url.searchParams.get('week'));
-          return requested === 1 ? true : item.week.number === requested;
+          return item.week.number === requested;
         })
       });
     }
