@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test:presets": "node --test tests/preset-invitations.test.mjs tests/preset-invitations-db.test.mjs tests/preset-invitations-api.test.mjs tests/deck-manager.test.mjs tests/curated-decks.test.mjs tests/admin-centre.test.mjs tests/tester-access.test.mjs",
-    "test:presets:browser": "node tests/preset-contributors.browser.mjs"
+    "test:presets:browser": "node tests/preset-contributors.browser.mjs",
+    "build:cloudflare": "npm install --no-save --no-package-lock @opennextjs/cloudflare@1.20.18 wrangler@4.176.0 && npx opennextjs-cloudflare build && node scripts/patch-opennext-cookie.mjs",
+    "preview:cloudflare": "npx wrangler@4.176.0 preview"
   },
   "dependencies": {
     "html-to-image": "1.11.13",
