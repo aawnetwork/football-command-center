@@ -5,6 +5,8 @@ import { isTeamPlaying } from "../../lib/gameday-status";
 
 export const revalidate = 30;
 
+const CFB_2026_WEEK_ZERO_CUTOFF = "2026-09-01T00:00:00.000Z";
+
 const ESPN_SCOREBOARD_URL =
   "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard";
 
@@ -31,10 +33,12 @@ async function loadPlayerStats(request: Request) {
     const scoreboardUrl = new URL(ESPN_SCOREBOARD_URL);
     scoreboardUrl.searchParams.set("seasontype", "2");
     scoreboardUrl.searchParams.set("groups", "80");
-    if (teamView) { scoreboardUrl.searchParams.set("limit", "100"); if (week) scoreboardUrl.searchParams.set("dates", "2026"); }
+    scoreboardUrl.searchParams.set("year", "2026");
+    if (teamView) scoreboardUrl.searchParams.set("limit", "100");
 
-    if (week !== null && week !== "") {
-      scoreboardUrl.searchParams.set("week", week);
+    if (requestedWeek !== null) {
+      // ESPN combines 2026 Week 0 and Week 1 under its Week 1 response.
+      scoreboardUrl.searchParams.set("week", requestedWeek === 0 ? "1" : String(requestedWeek));
     }
 
     const scoreboardResponse = await fetch(
@@ -56,7 +60,12 @@ async function loadPlayerStats(request: Request) {
 
     const scoreboard = await scoreboardResponse.json();
 
-    const events = scoreboard.events ?? [];
+    const events = (scoreboard.events ?? []).filter((event: any) => {
+      if (requestedWeek === null || scoreboard.season?.year !== 2026) return true;
+      if (requestedWeek === 0) return typeof event.date === "string" && event.date < CFB_2026_WEEK_ZERO_CUTOFF;
+      if (requestedWeek === 1) return typeof event.date === "string" && event.date >= CFB_2026_WEEK_ZERO_CUTOFF;
+      return true;
+    });
     const competitionsByGame = new Map<number, Parameters<typeof isTeamPlaying>[0]>();
     for (const event of events) {
       const gameId = Number(event.id);
