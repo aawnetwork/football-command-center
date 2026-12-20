@@ -22,7 +22,7 @@ test('Both routes add context with one existing fetch while preserving scores, I
       assert.equal(revalidate,30);
       const response=await GET(new Request('https://hub.test/api/scoreboard?week=5'));
       const data=await response.json();
-      assert.equal(calls,1);assert.equal(fetchOptions?.cache,league === 'NFL' ? 'no-store' : undefined);assert.equal(data.games[0].id,123);assert.equal(data.games[0].homePoints,24);assert.equal(data.games[0].awayPoints,10);
+      assert.equal(calls,1);assert.equal(fetchOptions?.cache,'no-store');assert.equal(data.games[0].id,123);assert.equal(data.games[0].homePoints,24);assert.equal(data.games[0].awayPoints,10);
       assert.equal(data.games[0].homeLogo,'home.png');assert.equal(data.games[0].completed,false);assert.equal(data.games[0].live,false);
       assert.equal(data.games[0].context.identity,`${league}:2026:123`);assert.equal(data.season,2026);
       calls=0;assert.equal((await GET(new Request('https://hub.test/api/scoreboard?seasontype=bad'))).status,400);assert.equal(calls,0);
