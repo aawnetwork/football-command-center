@@ -58,6 +58,7 @@ import type {
 } from "../lib/cfb-helpers";
 import { findCfbRivalry } from "../lib/cfb-rivalries";
 import { mergeLiveSeasonStats } from "../lib/cfb-live-season";
+import { cfbRegularWeekOptions } from "../lib/cfb-week-options";
 import { rivalries } from "./data/rivalries";
 import type { BroadcastAvailability } from "../lib/broadcast-availability";
 import { getScoreboardRefreshDelay } from "../lib/scoreboard-refresh";
@@ -498,7 +499,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
         const response = await fetch(
           selectedWeek === null
             ? "/api/player-stats"
-            : `/api/player-stats?week=${selectedWeek === 0 ? 1 : selectedWeek}`
+            : `/api/player-stats?week=${selectedWeek}`
         );
 
         if (!response.ok) {
@@ -1031,28 +1032,27 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                 flexWrap: "wrap",
               }}
             >
-              {Array.from(
-                { length: currentWeek + 1 },
-                (_, week) => (
+              {cfbRegularWeekOptions(currentWeek, true).map(
+                (week) => (
                   <button
                     key={week}
                     type="button"
-                    aria-pressed={(selectedWeek ?? currentWeek) === week}
+                    aria-pressed={(selectedWeek ?? currentWeek ?? 1) === week}
                     onClick={() => setSelectedWeek(week)}
                     style={{
                       padding: "10px 16px",
                       borderRadius: "8px",
                       border: "1px solid",
                       borderColor:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent)"
                           : "var(--cc-border-strong)",
                       background:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent-soft)"
                           : "var(--cc-surface)",
                       color:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-text)"
                           : "var(--cc-muted)",
                       fontWeight: 900,
@@ -1245,8 +1245,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
           onChange={setPerformancePosition}
         />
 
-        {currentWeek !== null && (
-          <div
+        <div
             className="cc-week-strip centre-filter-controls" role="group" aria-label="Performance week"
             style={{
               display: "flex",
@@ -1255,28 +1254,27 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
               marginBottom: "28px",
             }}
           >
-              {Array.from(
-                { length: currentWeek + 1 },
-                (_, week) => (
+              {cfbRegularWeekOptions(currentWeek, true).map(
+                (week) => (
                   <button
                     key={week}
                     type="button"
-                    aria-pressed={(selectedWeek ?? currentWeek) === week}
+                    aria-pressed={(selectedWeek ?? currentWeek ?? 1) === week}
                     onClick={() => setSelectedWeek(week)}
                     style={{
                       padding: "10px 16px",
                       borderRadius: "8px",
                       border: "1px solid",
                       borderColor:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent)"
                           : "var(--cc-border-strong)",
                       background:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-accent-soft)"
                           : "var(--cc-surface)",
                       color:
-                        (selectedWeek ?? currentWeek) === week
+                        (selectedWeek ?? currentWeek ?? 1) === week
                           ? "var(--cc-text)"
                           : "var(--cc-muted)",
                       fontWeight: 900,
@@ -1288,7 +1286,6 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                 )
               )}
           </div>
-        )}
 
             <div>
               {showMilestones && milestones.length > 0 && (
@@ -1647,16 +1644,15 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
             selectedCategory={selectedCategory}
             onCategoryChange={setSelectedCategory}
             weekSelector={
-              statsMode === "weekly" && (currentWeek !== null || (teamWeekly && weeklyTeams !== null)) ? (
+              statsMode === "weekly" ? (
                 <div className="stats-panel-week-selector">
                   <span>Week</span>
                   {teamWeekly && <button aria-pressed={teamWeek===null} onClick={()=>setTeamWeek(null)}>Current Week</button>}
-                  {Array.from({ length: teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : (currentWeek??0) + 1 }, (_, index) => {
-                    const week=teamWeekly?index+1:index;
+                  {cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, !teamWeekly).map((week) => {
                     return (
                       <button
                         key={week}
-                        aria-pressed={teamWeekly ? teamWeek===week : (selectedWeek ?? currentWeek) === week}
+                        aria-pressed={teamWeekly ? teamWeek===week : (selectedWeek ?? currentWeek ?? 1) === week}
                     onClick={() => teamWeekly ? setTeamWeek(week) : setSelectedWeek(week)}
                       >
                         {week}

@@ -1,14 +1,24 @@
 name: CFB retention regression checks
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/cfb-2026-week-selector-20261220]
+    paths:
+      - 'app/api/player-stats/route.ts'
+      - 'app/api/scoreboard/route.ts'
+      - 'app/cfb/page.tsx'
+      - 'app/lib/cfb-week-options.ts'
+      - 'tests/cfb-week-options.test.mjs'
+      - 'tests/cfb-weekly-data-selection.test.mjs'
+      - 'tests/cfb-espn-weekly-source.test.mjs'
+      - '.github/workflows/cfb-season-retention.yml'
 permissions:
   contents: read
 concurrency:
-  group: cfb-season-retention
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   regression:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -21,7 +31,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      # Only committed fixtures run here. Private collection stays on the owner's machine.
-      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs
+      # Read-only local fixtures and live ESPN source checks; no account data is changed.
+      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs tests/cfb-week-options.test.mjs tests/cfb-weekly-data-selection.test.mjs tests/cfb-espn-weekly-source.test.mjs
       - run: node_modules/.bin/next typegen
       - run: node_modules/.bin/tsc --noEmit

@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     );
     scoreboardUrl.searchParams.set("seasontype", String(selection.seasonType));
     scoreboardUrl.searchParams.set("groups", "80");
-    if (season !== null) scoreboardUrl.searchParams.set("year", season);
+    scoreboardUrl.searchParams.set("year", String(selection.season ?? 2026));
     if (season !== null && selection.seasonType === 3) scoreboardUrl.searchParams.set("dates", season);
 
     if (week !== null && week !== "") {
