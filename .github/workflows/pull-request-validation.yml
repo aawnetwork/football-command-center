@@ -34,6 +34,9 @@ jobs:
       - name: Install pinned Cloudflare build tools for config typecheck
         run: npm install --no-save --no-package-lock @opennextjs/cloudflare@1.20.7 wrangler@4.176.0
 
+      - name: Validate NFL production routing config without deployment
+        run: npx wrangler@4.176.0 deploy --dry-run --config workers/nfl-scoreboard/wrangler.production.jsonc --outdir .wrangler-production-out
+
       - name: Generate Next.js route types
         run: npx next typegen
 
