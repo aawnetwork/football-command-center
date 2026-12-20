@@ -20,23 +20,44 @@ const executable = route
 
 const { GET } = await import(compile(executable));
 
+const event = (id, date, week) => ({
+  id,
+  date,
+  season: { year: 2026, type: 2 },
+  week: { number: week },
+  competitions: [{
+    competitors: [
+      { homeAway: 'home', team: { id: '1', displayName: 'Home' } },
+      { homeAway: 'away', team: { id: '2', displayName: 'Away' } }
+    ]
+  }]
+});
 const events = [
-  { id: '100', date: '2026-08-29T18:00:00Z', season: { year: 2026, type: 2 }, week: { number: 1 }, competitions: [{ competitors: [{ homeAway: 'home', team: { id: '1', displayName: 'Home' } }, { homeAway: 'away', team: { id: '2', displayName: 'Away' }] }] },
-  { id: '101', date: '2026-09-05T18:00:00Z', season: { year: 2026, type: 2 }, week: { number: 1 }, competitions: [{ competitors: [{ homeAway: 'home', team: { id: '1', displayName: 'Home' } }, { homeAway: 'away', team: { id: '2', displayName: 'Away' }] }] },
-  { id: '102', date: '2026-09-12T18:00:00Z', season: { year: 2026, type: 2 }, week: { number: 2 }, competitions: [{ competitors: [{ homeAway: 'home', team: { id: '1', displayName: 'Home' } }, { homeAway: 'away', team: { id: '2', displayName: 'Away' }] }] },
-  { id: '114', date: '2026-11-28T18:00:00Z', season: { year: 2026, type: 2 }, week: { number: 14 }, competitions: [{ competitors: [{ homeAway: 'home', team: { id: '1', displayName: 'Home' } }, { homeAway: 'away', team: { id: '2', displayName: 'Away' }] }] }
+  event('100', '2026-08-29T18:00:00Z', 1),
+  event('101', '2026-09-05T18:00:00Z', 1),
+  event('102', '2026-09-12T18:00:00Z', 2),
+  event('114', '2026-11-28T18:00:00Z', 14)
 ];
 
 function summary(id) {
   return {
     header: {
       id,
-      competitions: [{ competitors: [{ homeAway: 'home', team: { displayName: 'Home' } }, { homeAway: 'away', team: { displayName: 'Away' } }] }]
+      competitions: [{
+        competitors: [
+          { homeAway: 'home', team: { displayName: 'Home' } },
+          { homeAway: 'away', team: { displayName: 'Away' } }
+        ]
+      }]
     },
     boxscore: {
       players: [{
         team: { id: '1', displayName: 'Home' },
-        statistics: [{ name: 'passing', labels: ['YDS'], athletes: [{ athlete: { id: '10', displayName: 'Test Player' }, stats: ['123'] }] }]
+        statistics: [{
+          name: 'passing',
+          labels: ['YDS'],
+          athletes: [{ athlete: { id: '10', displayName: 'Test Player' }, stats: ['123'] }]
+        }]
       }]
     }
   };
@@ -50,10 +71,13 @@ test('weekly player Stats requests the explicit 2026 week and returns only that 
     const url = new URL(String(input));
     if (url.pathname.endsWith('/scoreboard')) {
       scoreboardRequests.push(url);
-      return Response.json({ season: { year: 2026, type: 2 }, events: events.filter(event => {
-        const requested = Number(url.searchParams.get('week'));
-        return requested === 1 ? true : event.week.number === requested;
-      }) });
+      return Response.json({
+        season: { year: 2026, type: 2 },
+        events: events.filter(item => {
+          const requested = Number(url.searchParams.get('week'));
+          return requested === 1 ? true : item.week.number === requested;
+        })
+      });
     }
     const id = url.searchParams.get('event');
     summaryRequests.push(id);
