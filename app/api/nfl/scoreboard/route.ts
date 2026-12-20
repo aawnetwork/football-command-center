@@ -23,8 +23,11 @@ export async function GET(request: Request) {
       scoreboardUrl.searchParams.set("week", week);
     }
 
+    // Keep the ESPN payload in Next's shared data cache. `no-store` forced
+    // every request to download and parse the full scoreboard again, which
+    // pushed the NFL route over Cloudflare Workers Free's CPU limit.
     const response = await fetch(scoreboardUrl, {
-      cache: "no-store",
+      next: { revalidate: 30 },
     });
 
     if (!response.ok) {
