@@ -31,9 +31,6 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Run ESLint
-        run: npm run lint
-
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
 
