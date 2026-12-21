@@ -8,11 +8,11 @@ test('Hub reader accepts validated CFBD/ESPN provenance and compact UTC capture 
  try {
   process.env.SUPABASE_URL='https://example.invalid';process.env.SUPABASE_POLL_READ_KEY='sb_publishable_test';
   const observed={...fact,source:'Validated CFBD and corroborated ESPN observations',captured_at:'20261128T140436Z'};
-  globalThis.fetch=async()=>Response.json({version:8,records:[observed]});
+  globalThis.fetch=async()=>({ok:true,json:async()=>({version:8,records:[observed]})});
   assert.deepEqual(await loadCfbPreviousHighs(['2']),[observed]);
-  globalThis.fetch=async()=>Response.json({version:8,records:[{...observed,source:'unverified source'}]});
+  globalThis.fetch=async()=>({ok:true,json:async()=>({version:8,records:[{...observed,source:'unverified source'}]})});
   assert.deepEqual(await loadCfbPreviousHighs(['2']),[]);
-  globalThis.fetch=async()=>Response.json({version:8,records:[{...observed,captured_at:'20261328T140436Z'}]});
+  globalThis.fetch=async()=>({ok:true,json:async()=>({version:8,records:[{...observed,captured_at:'20261328T140436Z'}]})});
   assert.deepEqual(await loadCfbPreviousHighs(['2']),[]);
  } finally {process.env=prior;globalThis.fetch=original;}
 });
