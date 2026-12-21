@@ -57,7 +57,7 @@ test('actual Team Stats effect polls only refreshable Current Week and ignores l
  const {run}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
  for(const selected of [null,7]){
   const calls=[],results=[],timers=new Map();let current=8,nextTimer=1;
-  const env={teamWeekly:true,teamWeek:selected,queueMicrotask:fn=>fn(),setWeeklyTeams:data=>results.push(data),setTeamWeeklyError(){},fetchCfbWeeklyTeamStats:async week=>{calls.push(week);return {week:week??current,refreshable:week===null};},setTeamWeeklyCheck(){},recordDataCheck(){},setTimeout(fn,ms){assert.equal(ms,30000);const id=nextTimer++;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);}};
+  const env={teamWeekly:true,teamWeek:selected,queueMicrotask:fn=>fn(),setWeeklyTeams:data=>results.push(data),setTeamWeeklyError(){},fetchCfbWeeklyTeamStats:async week=>{calls.push(week);return {week:week??current,refreshable:week===null};},setTeamWeeklyCheck(){},recordDataCheck(){},setTimeout(fn,ms){assert.equal(ms,30000);const id=nextTimer++;timers.set(id,()=>{timers.delete(id);return fn();});return id;},clearTimeout(id){timers.delete(id);}};
   const stop=run(env);await new Promise(setImmediate);current=9;
   if(selected===null){const [id,fn]=[...timers.entries()][0];await fn();await new Promise(setImmediate);assert.equal(timers.size,1);assert.equal(calls.length,2);assert.deepEqual(results.filter(Boolean).map(r=>r.week),[8,9]);}
   else {assert.equal(timers.size,0);assert.deepEqual(results.filter(Boolean).map(r=>r.week),[7]);assert.deepEqual(calls,[7]);}
