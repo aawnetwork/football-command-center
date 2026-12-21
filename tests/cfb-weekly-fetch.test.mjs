@@ -42,10 +42,19 @@ function summary({ id, week }) {
   return {
     header: { id: String(id), season: { year: 2026, type: 2 }, week, competitions: [competition] },
     boxscore: {
-      teams: [{ team: { id: "194" } }, { team: { id: "130" } }],
+      teams: [
+        { team: { id: "194" }, statistics: [{ name: "turnovers", displayValue: "1" }] },
+        { team: { id: "130" }, statistics: [{ name: "turnovers", displayValue: "2" }] }
+      ],
       players: [
-        { team: { id: "194", displayName: "Home" }, statistics: [{ name: "passing", labels: ["YDS"], athletes: [{ athlete: { id: "10", displayName: "Home QB" }, stats: ["123"] }] }] },
-        { team: { id: "130", displayName: "Away" }, statistics: [{ name: "passing", labels: ["YDS"], athletes: [{ athlete: { id: "20", displayName: "Away QB" }, stats: ["99"] }] }] }
+        { team: { id: "194", displayName: "Home" }, statistics: [
+          { name: "passing", labels: ["YDS"], athletes: [{ athlete: { id: "10", displayName: "Home QB" }, stats: ["123"] }] },
+          { name: "defensive", labels: ["TOT", "SACKS", "TFL", "PD", "TD"], totals: ["7", "2", "3", "4", "1"], athletes: [] }
+        ] },
+        { team: { id: "130", displayName: "Away" }, statistics: [
+          { name: "passing", labels: ["YDS"], athletes: [{ athlete: { id: "20", displayName: "Away QB" }, stats: ["99"] }] },
+          { name: "defensive", labels: ["TOT", "SACKS", "TFL", "PD", "TD"], totals: ["5", "1", "2", "3", "0"], athletes: [] }
+        ] }
       ]
     }
   };
@@ -81,11 +90,17 @@ test("weekly player stats fetch one streamed summary and one history record set 
   assert.equal(historyCalls.length, games.length);
   assert.ok(maximum > 1 && maximum <= 8, `observed concurrency ${maximum}`);
   assert.ok(summaryCalls.every(url => new URL(url, "https://hub.test").searchParams.get("week") === "5"));
-  assert.equal(rows.length, games.length * 2);
+  assert.equal(rows.length, games.length * 14);
   for (const game of games) {
     const gameRows = rows.filter(row => row.gameId === game.id);
-    assert.deepEqual(gameRows.map(row => row.player).sort(), ["Away QB", "Home QB"]);
-    assert.ok(gameRows.every(row => row.stat === "YDS" && row.category === "passing"));
+    const playerRows = gameRows.filter(row => row.playerId !== undefined);
+    const teamRows = gameRows.filter(row => row.playerId === undefined);
+    assert.equal(playerRows.length, 2);
+    assert.equal(teamRows.length, 12);
+    assert.deepEqual(playerRows.map(row => row.player).sort(), ["Away QB", "Home QB"]);
+    assert.ok(playerRows.every(row => row.stat === "YDS" && row.category === "passing"));
+    assert.equal(teamRows.filter(row => row.stat === "MARGIN").length, 2);
+    assert.equal(teamRows.filter(row => row.stat === "SACKS").length, 2);
   }
 });
 
