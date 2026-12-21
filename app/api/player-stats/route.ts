@@ -54,6 +54,7 @@ async function loadPlayerStats(request: Request) {
   const historyGameIds = historyGameIdsParam === null ? (gameId === null ? [] : [gameId]) : historyGameIdsParam.split(",").filter(Boolean);
   if (week !== null && (!/^\d+$/.test(week) || requestedWeek! > 16)) return NextResponse.json({error:"Invalid CFB week"},{status:400});
   if (gameId !== null && (!/^[1-9]\d*$/.test(gameId) || requestedWeek === null || requestedWeek > 14)) return NextResponse.json({error:"A valid gameId and 2026 regular-season week are required"},{status:400});
+  if (gameId !== null && !teamView && (teamId === null || !/^[1-9]\\d*$/.test(teamId))) return NextResponse.json({error:"A valid teamId is required for one-team weekly player statistics"},{status:400});
   if (gameId !== null && (historyGameIds.length === 0 || historyGameIds.length > 200 || !historyGameIds.includes(gameId) || historyGameIds.some(id => !/^\d+$/.test(id)))) return NextResponse.json({error:"The weekly history game set is invalid"},{status:400});
   if (gameId !== null && (!eventDate || !Number.isFinite(Date.parse(eventDate)))) return NextResponse.json({error:"A valid scoreboard date is required"},{status:400});
   if (teamView && requestedWeek === 0) return NextResponse.json({error:"Week 0 team statistics are not available"},{status:400});
