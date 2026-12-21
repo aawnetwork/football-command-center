@@ -6,11 +6,11 @@ import ts from "typescript";
 const route = await readFile(new URL("../app/api/player-stats/route.ts", import.meta.url), "utf8");
 const executable = route
   .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';", `
-    const indexCfbHistory = () => ({});
+    const indexCfbHistory = () => new Map();
     const loadCfbPreviousHighs = async ids => { globalThis.__historyCalls = (globalThis.__historyCalls ?? []); globalThis.__historyCalls.push(ids); globalThis.__historyIds = ids; return []; };
     const seasonHighEligible = () => false;
   `)
-  .replace('import { NextResponse } from "next/server";', 'const NextResponse = { json: Response.json };')
+  .replace('import { NextResponse } from "next/server";', 'const NextResponse = { json: (body, init) => new Response(JSON.stringify(body), init) };')
   .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";', 'const createCfbPlayerStatsFlights = () => (_request, load) => load();')
   .replace('import { isTeamPlaying } from "../../lib/gameday-status";', 'const isTeamPlaying = () => false;');
 const js = ts.transpileModule(executable, {
@@ -51,7 +51,7 @@ test("weekly stats game shard fetches exactly one summary and returns the origin
     return Response.json(summary());
   };
   try {
-    const response = await GET(new Request("https://hub.test/api/player-stats?gameId=102&teamId=194&week=2&date=2026-09-12T18%3A00%3A00Z"));
+    const response = await GET(new Request("https://hub.test/api/player-stats?gameId=102&teamId=1&week=2&date=2026-09-12T18%3A00%3A00Z"));
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "public, max-age=60, s-maxage=300");
     const rows = await response.json();
@@ -72,11 +72,11 @@ test("Week 0 and Week 1 both map to ESPN Week 1 but remain separated by the orig
   const original = globalThis.fetch;
   globalThis.fetch = async () => Response.json(summary({ id: "100", week: 1 }));
   try {
-    const weekZero = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=194&week=0&date=2026-08-29T18%3A00%3A00Z"));
+    const weekZero = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=1&week=0&date=2026-08-29T18%3A00%3A00Z"));
     assert.equal(weekZero.status, 200);
-    const weekOne = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=194&week=1&date=2026-09-05T18%3A00%3A00Z"));
+    const weekOne = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=1&week=1&date=2026-09-05T18%3A00%3A00Z"));
     assert.equal(weekOne.status, 200);
-    const wrongWeek = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=194&week=1&date=2026-08-29T18%3A00%3A00Z"));
+    const wrongWeek = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=1&week=1&date=2026-08-29T18%3A00%3A00Z"));
     assert.equal(wrongWeek.status, 400);
   } finally {
     globalThis.fetch = original;
@@ -90,7 +90,7 @@ test("game shard rejects malformed identities and upstream season/week mismatche
   try {
     const malformed = await GET(new Request("https://hub.test/api/player-stats?gameId=abc&week=2&date=2026-09-12T18%3A00%3A00Z"));
     assert.equal(malformed.status, 400);
-    const mismatched = await GET(new Request("https://hub.test/api/player-stats?gameId=102&teamId=194&week=2&date=2026-09-12T18%3A00%3A00Z"));
+    const mismatched = await GET(new Request("https://hub.test/api/player-stats?gameId=102&teamId=1&week=2&date=2026-09-12T18%3A00%3A00Z"));
     assert.equal(mismatched.status, 404);
     assert.equal(calls, 1);
   } finally {
@@ -98,7 +98,7 @@ test("game shard rejects malformed identities and upstream season/week mismatche
   }
 });
 
-test("weekly history lookups are cached per game shard", async () => {
+test("weekly history lookups are cached per game shard and shared by both team requests", async () => {
   const original = globalThis.fetch;
   const calls = [];
   globalThis.__historyCalls = [];
@@ -108,18 +108,20 @@ test("weekly history lookups are cached per game shard", async () => {
     const id = new URL(String(url)).searchParams.get("event");
     return Response.json(summary({ id, week: 2 }));
   };
-  const makeRequest = (id, historyIds) => new Request(
-    `https://hub.test/api/player-stats?gameId=${id}&teamId=194&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyIds}`
+  const makeRequest = (id, teamId, historyIds) => new Request(
+    `https://hub.test/api/player-stats?gameId=${id}&teamId=${teamId}&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyIds}`
   );
   try {
-    const first = await GET(makeRequest("102", "102%2C103"));
-    const second = await GET(makeRequest("103", "102%2C103"));
-    const repeated = await GET(makeRequest("102", "102%2C104"));
+    const first = await GET(makeRequest("102", "1", "102%2C103"));
+    const secondTeam = await GET(makeRequest("102", "2", "102%2C103"));
+    const secondGame = await GET(makeRequest("103", "1", "102%2C103"));
+    const refreshed = await GET(makeRequest("102", "1", "102%2C104"));
     assert.equal(first.status, 200);
-    assert.equal(second.status, 200);
-    assert.equal(repeated.status, 200);
-    assert.equal(calls.length, 3);
-    assert.deepEqual(globalThis.__historyCalls, [["102"], ["103"]]);
+    assert.equal(secondTeam.status, 200);
+    assert.equal(secondGame.status, 200);
+    assert.equal(refreshed.status, 200);
+    assert.equal(calls.length, 4);
+    assert.deepEqual(globalThis.__historyCalls, [["102"], ["103"], ["102"]]);
   } finally {
     globalThis.fetch = original;
     delete globalThis.__historyCalls;
