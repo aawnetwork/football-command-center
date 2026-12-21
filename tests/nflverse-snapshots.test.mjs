@@ -10,9 +10,10 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
  const oldFetch=globalThis.fetch;let downloads=0;
  globalThis.fetch=async url=>String(url).includes('espn')?new Response('',{status:503}):(downloads++,new Response(String(url).includes('stats_team')?'team,passing_yards\\nKC,300':csv));
  const key='__snapshotTest'+Date.now();globalThis[key]=createNflverseSnapshots((...args)=>fetch(...args));
+  const liveStub='data:text/javascript,'+encodeURIComponent('export const loadNflLiveStats=async()=>null;export const loadNflLiveSource=async()=>null;');
  try{
   let playerSource=await readFile(new URL('../app/api/nfl/stats/route.ts',import.meta.url),'utf8');
-  playerSource=playerSource.replace(/import \{ loadNflLiveStats \} from ['"]\.\.\/live-stats['"];?/, 'const loadNflLiveStats=async()=>null;')
+  playerSource=playerSource.replace('from \"../live-stats\"','from '+JSON.stringify(liveStub)).replace(\"from '../live-stats'\",'from '+JSON.stringify(liveStub))
    .replace(/import \{[^\n]+\} from '\.\.\/\.\.\/\.\.\/lib\/nflverse-snapshots';/, 'import {deriveNflverseRows,parseWeeklyPlayers,parseSeasonTeams} from '+JSON.stringify(new URL('../app/lib/nflverse-snapshots.ts',import.meta.url).href)+';const loadNflverseSnapshot=globalThis['+JSON.stringify(key)+'];')
    .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};');
   const playerRoute=await import(compile(playerSource));
@@ -30,7 +31,7 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
    .replace("import { teamNumber } from './nfl-weekly-team-stats';",'import { teamNumber } from '+JSON.stringify(teamProjection)+';');
   const retainedProjection=compile(retainedSource);
   let teamSource=await readFile(new URL('../app/api/nfl/team-stats/route.ts',import.meta.url),'utf8');
-  teamSource=teamSource.replace(/import \{ loadNflLiveSource \} from ['"]\.\.\/live-stats['"];?/, 'const loadNflLiveSource=async()=>null;')
+  teamSource=teamSource.replace('from \"../live-stats\"','from '+JSON.stringify(liveStub)).replace(\"from '../live-stats'\",'from '+JSON.stringify(liveStub))
    .replace('import { projectWeeklyTeams } from "../../../lib/nfl-weekly-team-stats";','import { projectWeeklyTeams } from '+JSON.stringify(teamProjection)+';')
    .replace('import { retainedNflTeams } from "../../../lib/retained-team-stats";','import { retainedNflTeams } from '+JSON.stringify(retainedProjection)+';')
    .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};');
