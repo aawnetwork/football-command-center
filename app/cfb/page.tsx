@@ -62,8 +62,7 @@ import { cfbRegularWeekOptions } from "../lib/cfb-week-options";
 import { rivalries } from "./data/rivalries";
 import type { BroadcastAvailability } from "../lib/broadcast-availability";
 import { getScoreboardRefreshDelay } from "../lib/scoreboard-refresh";
-import { fetchCfbWeeklyPlayerStats, fetchCfbWeeklyTeamStats } from "../lib/cfb-weekly-fetch";
-import { normalizeCfbScoreboard } from "../lib/cfb-scoreboard-client";
+import { fetchCfbWeeklyPlayerStats, fetchCfbWeeklyTeamStats, fetchCfbWeeklyScoreboard } from "../lib/cfb-weekly-fetch";
 import { withSeasonPlayingStatus } from "../lib/cfb-season-playing";
 import { detectUpsets, isUpsetLoss } from "../lib/cfb-upsets";
 
@@ -329,22 +328,11 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
 
       try {
         const requestedWeek = seasonIndicators || selectedWeek === null ? null : selectedWeek;
-        const scoreboardUrl = requestedWeek === null
-          ? "/api/cfb/weekly-scoreboard"
-          : `/api/cfb/weekly-scoreboard?week=${requestedWeek}`;
-        const response = await fetch(
-          scoreboardUrl,
-          seasonIndicators ? { cache: "no-store", signal: AbortSignal.timeout(15_000) } : undefined
+        const data = await fetchCfbWeeklyScoreboard(
+          requestedWeek,
+          fetch,
+          seasonIndicators ? AbortSignal.timeout(15_000) : undefined
         );
-
-        if (!response.ok) {
-          throw new Error(
-            "Failed to load games"
-          );
-        }
-
-        const rawScoreboard = await response.json();
-        const data = normalizeCfbScoreboard(rawScoreboard, requestedWeek);
         const gamesData = data.games;
 
         if (cancelled) {
