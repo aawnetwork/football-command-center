@@ -13,40 +13,7 @@ const ESPN_SCOREBOARD_URL =
 const ESPN_SUMMARY_URL =
   "https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary";
 
-const PLAYER_SUPPORTED_LABELS: Record<string, Set<string>> = {
-  passing: new Set(["YDS", "TD", "INT"]),
-  rushing: new Set(["YDS", "TD", "INT"]),
-  receiving: new Set(["YDS", "TD", "INT"]),
-  defensive: new Set(["TOT", "SACKS", "TFL", "PD", "TD", "INT", "FF", "FR"]),
-  interceptions: new Set(["INT", "TD"]),
-  fumbles: new Set(["REC"]),
-};
-
 const sharePlayerStats = createCfbPlayerStatsFlights();
-
-// Cache only the current game's read-only history rows; loading an entire week's records exceeded the Worker CPU budget.
-const cfbWeeklyHistoryCache = new Map<string, { expiresAt: number; promise: Promise<ReturnType<typeof indexCfbHistory>> }>();
-function loadCfbWeeklyHistory(gameId: string, historyGameIds: string[]) {
-  const normalized = [...new Set(historyGameIds)].sort();
-  if (!/^[1-9]\d*$/.test(gameId) || normalized.length === 0 || normalized.length > 200 || normalized.some(id => !/^[1-9]\d*$/.test(id)) || !normalized.includes(gameId)) return Promise.resolve(indexCfbHistory([]));
-  const key = `${gameId}:${normalized.join(",")}`;
-  const now = Date.now();
-  const cached = cfbWeeklyHistoryCache.get(key);
-  if (cached && cached.expiresAt > now) return cached.promise;
-  const promise = loadCfbPreviousHighs([gameId]).then(indexCfbHistory);
-  const entry = { expiresAt: now + 300_000, promise };
-  cfbWeeklyHistoryCache.set(key, entry);
-  void promise.then(records => {
-    if (cfbWeeklyHistoryCache.get(key)?.promise === promise) entry.expiresAt = Date.now() + (records.size ? 300_000 : 30_000);
-  }).catch(() => {
-    if (cfbWeeklyHistoryCache.get(key)?.promise === promise) cfbWeeklyHistoryCache.delete(key);
-  });
-  if (cfbWeeklyHistoryCache.size > 64) {
-    const oldest = cfbWeeklyHistoryCache.keys().next().value;
-    if (oldest) cfbWeeklyHistoryCache.delete(oldest);
-  }
-  return promise;
-}
 
 export async function GET(request: Request) {
   return sharePlayerStats(request, () => loadPlayerStats(request));
@@ -57,97 +24,50 @@ async function loadPlayerStats(request: Request) {
   const week = searchParams.get("week");
   const teamView = searchParams.get("view") === "teams";
   const requestedWeek = week === null ? null : Number(week);
-  const gameId = searchParams.get("gameId");
-  const teamId = searchParams.get("teamId");
-  const eventDate = searchParams.get("date");
-  const historyGameIdsParam = searchParams.get("historyGameIds");
-  const historyGameIds = historyGameIdsParam === null ? (gameId === null ? [] : [gameId]) : historyGameIdsParam.split(",").filter(Boolean);
   if (week !== null && (!/^\d+$/.test(week) || requestedWeek! > 16)) return NextResponse.json({error:"Invalid CFB week"},{status:400});
-  if (gameId !== null && (!/^[1-9]\d*$/.test(gameId) || requestedWeek === null || requestedWeek > 14)) return NextResponse.json({error:"A valid gameId and 2026 regular-season week are required"},{status:400});
-  if (gameId !== null && !teamView && (teamId === null || !/^[1-9]\d*$/.test(teamId))) return NextResponse.json({error:"A valid teamId is required for one-team weekly player statistics"},{status:400});
-  if (gameId !== null && (historyGameIds.length === 0 || historyGameIds.length > 200 || !historyGameIds.includes(gameId) || historyGameIds.some(id => !/^\d+$/.test(id)))) return NextResponse.json({error:"The weekly history game set is invalid"},{status:400});
-  if (gameId !== null && (!eventDate || !Number.isFinite(Date.parse(eventDate)))) return NextResponse.json({error:"A valid scoreboard date is required"},{status:400});
   if (teamView && requestedWeek === 0) return NextResponse.json({error:"Week 0 team statistics are not available"},{status:400});
-  if (week !== null && gameId === null && !(teamView && week === "7")) return NextResponse.json({error:"Weekly CFB statistics require a one-game request."},{status:400});
-  if(teamView && gameId === null && week==='7') {
+  if(teamView && week==='7') {
     const {default:snapshot}=await import('../../lib/cfb-team-week7-2026.json');
     return NextResponse.json(snapshot);
   }
   try {
-    let scoreboard: any;
-    let events: any[];
-    let summaries: { gameId: number; summary: any }[];
+    // Get this week's FBS games from ESPN.
+    const scoreboardUrl = new URL(ESPN_SCOREBOARD_URL);
+    scoreboardUrl.searchParams.set("seasontype", "2");
+    scoreboardUrl.searchParams.set("groups", "80");
+    scoreboardUrl.searchParams.set("year", "2026");
+    if (teamView) scoreboardUrl.searchParams.set("limit", "100");
 
-    if (gameId !== null) {
-      const summaryResponse = await fetch(ESPN_SUMMARY_URL + "?event=" + gameId, { cache: "no-store" });
-      if (!summaryResponse.ok) {
-        return NextResponse.json({ error: "ESPN game summary request failed.", status: summaryResponse.status }, { status: summaryResponse.status });
-      }
-      const summary = await summaryResponse.json();
-      const expectedEspnWeek = requestedWeek === 0 ? 1 : requestedWeek;
-      const summaryWeek = Number(summary.header?.week);
-      if (
-        String(summary.header?.id) !== gameId ||
-        summary.header?.season?.year !== 2026 ||
-        summary.header?.season?.type !== 2 ||
-        summaryWeek !== expectedEspnWeek
-      ) {
-        return NextResponse.json({ error: "ESPN game does not match the requested 2026 week." }, { status: 404 });
-      }
-      const eventDateMs = Date.parse(eventDate!);
-      const weekZeroCutoff = Date.parse(CFB_2026_WEEK_ZERO_CUTOFF);
-      if ((requestedWeek === 0 && eventDateMs >= weekZeroCutoff) || (requestedWeek === 1 && eventDateMs < weekZeroCutoff)) {
-        return NextResponse.json({ error: "ESPN game date does not match the requested week." }, { status: 400 });
-      }
-      const competition = summary.header?.competitions?.[0];
-      if (!competition || String(competition.id) !== gameId || !Array.isArray(competition.competitors) || competition.competitors.length !== 2) {
-        return NextResponse.json({ error: "ESPN game participants could not be verified." }, { status: 502 });
-      }
-      if (teamId !== null && !competition.competitors.some((participant: any) => String(participant.team?.id) === teamId)) {
-        return NextResponse.json({ error: "The requested team does not belong to the selected ESPN game." }, { status: 400 });
-      }
-      const event = { id: gameId, date: eventDate, season: { year: 2026, type: 2 }, week: { number: summaryWeek }, competitions: [competition] };
-      scoreboard = { season: { year: 2026, type: 2 }, week: { number: summaryWeek }, events: [event] };
-      events = [event];
-      summaries = [{ gameId: Number(gameId), summary }];
-    } else {
-      // Legacy current-season and whole-week route. The Hub's weekly archive
-      // now uses one game per request so a large slate cannot exceed 10 ms CPU.
-      const scoreboardUrl = new URL(ESPN_SCOREBOARD_URL);
-      scoreboardUrl.searchParams.set("seasontype", "2");
-      scoreboardUrl.searchParams.set("groups", "80");
-      scoreboardUrl.searchParams.set("year", "2026");
-      if (teamView) scoreboardUrl.searchParams.set("limit", "100");
-      if (requestedWeek !== null) scoreboardUrl.searchParams.set("week", requestedWeek === 0 ? "1" : String(requestedWeek));
-      const scoreboardResponse = await fetch(scoreboardUrl.toString(), { cache: "no-store" });
-      if (!scoreboardResponse.ok) {
-        return NextResponse.json({ error: "ESPN scoreboard request failed.", status: scoreboardResponse.status }, { status: scoreboardResponse.status });
-      }
-      scoreboard = await scoreboardResponse.json();
-      events = (scoreboard.events ?? []).filter((event: any) => {
-        if (requestedWeek === null || scoreboard.season?.year !== 2026) return true;
-        if (requestedWeek === 0) return typeof event.date === "string" && event.date < CFB_2026_WEEK_ZERO_CUTOFF;
-        if (requestedWeek === 1) return typeof event.date === "string" && event.date >= CFB_2026_WEEK_ZERO_CUTOFF;
-        return true;
-      });
-      if (events.length > 1 && (requestedWeek !== null || teamView)) {
-        return NextResponse.json(
-          { error: "Weekly CFB statistics are processed one game per request. Supply gameId and date." },
-          { status: 400 }
-        );
-      }
-      const summaryResults = await Promise.all(events.map(async (event: any) => {
-        const eventGameId = Number(event.id);
-        if (!eventGameId) return null;
-        try {
-          const response = await fetch(ESPN_SUMMARY_URL + "?event=" + eventGameId, { cache: "no-store" });
-          if (!response.ok) return null;
-          return { gameId: eventGameId, summary: await response.json() };
-        } catch { return null; }
-      })) as ({ gameId: number; summary: any } | null)[];
-      summaries = summaryResults.filter((result): result is { gameId: number; summary: any } => result !== null);
+    if (requestedWeek !== null) {
+      // ESPN combines 2026 Week 0 and Week 1 under its Week 1 response.
+      scoreboardUrl.searchParams.set("week", requestedWeek === 0 ? "1" : String(requestedWeek));
     }
 
+    const scoreboardResponse = await fetch(
+      scoreboardUrl.toString(),
+      {
+        cache: "no-store",
+      }
+    );
+
+    if (!scoreboardResponse.ok) {
+      return NextResponse.json(
+        {
+          error: "ESPN scoreboard request failed.",
+          status: scoreboardResponse.status,
+        },
+        { status: scoreboardResponse.status }
+      );
+    }
+
+    const scoreboard = await scoreboardResponse.json();
+
+    const events = (scoreboard.events ?? []).filter((event: any) => {
+      if (requestedWeek === null || scoreboard.season?.year !== 2026) return true;
+      if (requestedWeek === 0) return typeof event.date === "string" && event.date < CFB_2026_WEEK_ZERO_CUTOFF;
+      if (requestedWeek === 1) return typeof event.date === "string" && event.date >= CFB_2026_WEEK_ZERO_CUTOFF;
+      return true;
+    });
     const selectedScoreboard = { ...scoreboard, events };
     const competitionsByGame = new Map<number, Parameters<typeof isTeamPlaying>[0]>();
     for (const event of events) {
@@ -159,10 +79,51 @@ async function loadPlayerStats(request: Request) {
     }
 
     const playerStats: any[] = [];
-    const historyPromise=teamView ? Promise.resolve(indexCfbHistory([])) : gameId !== null ? loadCfbWeeklyHistory(gameId, historyGameIds) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id))).then(indexCfbHistory);
+    const historyPromise=teamView ? Promise.resolve([]) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id)));
     const completion=new Map<number,boolean>();
     const playerTeams=new Map<string,string>();
     const teamStats: any[] = [];
+
+    // Fetch all game's full box scores in parallel.
+    const summaries = await Promise.all(
+      events.map(async (event: any) => {
+        const gameId = Number(event.id);
+
+        if (!gameId) {
+          return null;
+        }
+
+        try {
+          const summaryResponse = await fetch(
+            `${ESPN_SUMMARY_URL}?event=${gameId}`,
+            {
+              cache: "no-store",
+            }
+          );
+
+          if (!summaryResponse.ok) {
+            console.error(
+              `ESPN summary failed for game ${gameId}:`,
+              summaryResponse.status
+            );
+
+            return null;
+          }
+
+          return {
+            gameId,
+            summary: await summaryResponse.json(),
+          };
+        } catch (error) {
+          console.error(
+            `ESPN summary request failed for game ${gameId}:`,
+            error
+          );
+
+          return null;
+        }
+      })
+    );
 
     if (teamView) {
       const { projectCfbWeeklyTeams } = await import("../../lib/cfb-weekly-team-stats");
@@ -213,7 +174,6 @@ async function loadPlayerStats(request: Request) {
         summary.boxscore?.players ?? [];
 
       for (const teamBox of boxscorePlayers) {
-        if (teamId !== null && String(teamBox.team?.id) !== teamId) continue;
         const playingNow = isTeamPlaying(competitionsByGame.get(gameId), teamBox.team?.id);
         const teamName =
           teamBox.team?.displayName ??
@@ -307,8 +267,6 @@ if (defensiveStats?.totals) {
           const athletes =
             category.athletes ?? [];
 
-          const supportedLabels = PLAYER_SUPPORTED_LABELS[categoryName] ?? new Set<string>();
-          if (supportedLabels.size === 0) continue;
           for (const athlete of athletes) {
             const player =
               athlete.athlete;
@@ -317,8 +275,6 @@ if (defensiveStats?.totals) {
               continue;
             }
 
-            const playerId = Number(player.id);
-            playerTeams.set(`${playerId}:${gameId}`,String(teamBox.team?.id??''));
             const stats =
               athlete.stats ?? [];
 
@@ -335,12 +291,25 @@ if (defensiveStats?.totals) {
               const label =
                 labels[index];
 
-              if (!supportedLabels.has(label)) {
+              const supportedLabels =
+                categoryName === "defensive"
+                  ? ["TOT", "SACKS", "TFL", "PD", "TD", "INT", "FF", "FR"]
+                  : categoryName === "interceptions"
+                    ? ["INT", "TD"]
+                    : categoryName === "fumbles"
+                      ? ["REC"]
+                  : ["YDS", "TD", "INT"];
+
+              if (!supportedLabels.includes(label)) {
                 continue;
               }
 
-              const directValue = typeof statValue === "number" ? statValue : Number(statValue);
-              const numericValue = Number.isFinite(directValue) ? directValue : Number(String(statValue).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
+              const numericValue =
+                Number(
+                  String(statValue)
+                    .replace(/,/g, "")
+                    .replace(/[^0-9.-]/g, "")
+                );
 
               if (
                 !Number.isFinite(
@@ -359,8 +328,11 @@ if (defensiveStats?.totals) {
                     ? "FR"
                     : label;
 
+              playerTeams.set(`${player.id}:${gameId}`,String(teamBox.team?.id??''));
               playerStats.push({
-                playerId,
+                playerId: Number(
+                  player.id
+                ),
                 player:
                   player.displayName,
                 team: teamName,
@@ -382,15 +354,12 @@ if (defensiveStats?.totals) {
       }
     }
 
-    const history=await historyPromise;
+    const history=indexCfbHistory(await historyPromise);
     for(const stat of playerStats)if(seasonHighEligible(stat,history,completion.get(stat.gameId)===true,playerTeams.get(`${stat.playerId}:${stat.gameId}`)??''))stat.seasonHigh=true;
-    const cacheHeaders = gameId !== null && completion.get(Number(gameId)) === true
-      ? { "Cache-Control": "public, max-age=60, s-maxage=300" }
-      : { "Cache-Control": "no-store" };
     return NextResponse.json([
   ...playerStats,
   ...teamStats,
-], { headers: cacheHeaders });
+]);
   } catch (error) {
     console.error(
       "ESPN player stats error:",
