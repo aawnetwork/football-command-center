@@ -538,7 +538,7 @@ export function mergeCfbWeeklyTeams(week: number, parts: WeeklyTeams[]): WeeklyT
   };
 }
 
-/** Team weekly view uses one CFBD player-stat response; heavy aggregation stays in the browser. */
+/** Team weekly view combines CFBD player and exact team boxscores; aggregation stays in the browser. */
 export async function fetchCfbWeeklyTeamStats(
   week: number | null,
   request: Fetcher = fetch,
