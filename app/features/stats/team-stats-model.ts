@@ -45,7 +45,7 @@ export function teamRefreshLabel(mode:Mode,week:string,data:TeamData|null,metric
   const cutoffs=data?.cutoffs[metric]??[];
   return cutoffs.length?`Season snapshot · ${cutoffs.map(s=>s.match(/Through games .+$/i)?.[0]??'cutoff unavailable').join(' · ')}`:'Season snapshot · Source cutoff unavailable';
  }
- return data?.snapshot||week&&data?.historical?'Historical week · Reported snapshot; display checked every 30 seconds':week?'Selected week · Automatic checks every 30 seconds':'Current Week · Automatic checks every 30 seconds';
+ return data?.snapshot||week&&data?.historical?'Historical week · Reported snapshot; checked on selection':week?'Selected week · Checked on selection':'Current Week · Automatic checks every 30 seconds';
 }
 const blank=(columns:Column[])=>Object.fromEntries(columns.map(c=>[c.id,null])) as Record<string,number|null>;
 export function nflTeamData(body:{season:number;mode:string;week:number|null;stats:Record<string,string>[];coverage?:string;availableWeeks?:number[];throughWeek?:number;snapshot?:boolean;passingBasis?:'net'|'gross'},mode:Mode,week:string,columns:Column[]):TeamData{
