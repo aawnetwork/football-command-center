@@ -36,7 +36,7 @@ function loadCfbWeeklyHistory(gameId: string) {
   const entry = { expiresAt: now + 300_000, promise };
   cfbWeeklyHistoryCache.set(key, entry);
   void promise.then(records => {
-    if (cfbWeeklyHistoryCache.get(key)?.promise === promise) entry.expiresAt = Date.now() + (records.length ? 300_000 : 30_000);
+    if (cfbWeeklyHistoryCache.get(key)?.promise === promise) entry.expiresAt = Date.now() + (records.size ? 300_000 : 30_000);
   }).catch(() => {
     if (cfbWeeklyHistoryCache.get(key)?.promise === promise) cfbWeeklyHistoryCache.delete(key);
   });
