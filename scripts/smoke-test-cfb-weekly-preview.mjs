@@ -4,10 +4,10 @@ const timeoutMs = 30_000;
 const retryableStatuses = new Set([403, 408, 425, 429, 500, 502, 503, 504]);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function getJson(path) {
+async function getResponse(path) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
-    if (response.ok) return response.json();
+    if (response.ok) return response;
     const detail = (await response.text()).slice(0, 200);
     if (!retryableStatuses.has(response.status) || attempt === 3) {
       throw new Error(`${path} returned HTTP ${response.status}: ${detail}`);
@@ -17,12 +17,39 @@ async function getJson(path) {
   throw new Error(`${path} failed after retries.`);
 }
 
+async function getJson(path) {
+  return (await getResponse(path)).json();
+}
+
 const results = [];
 for (let week = 2; week <= 14; week += 1) {
-  const scoreboard = await getJson(`/api/cfb/weekly-scoreboard?week=${week}`);
-  const events = Array.isArray(scoreboard.events) ? scoreboard.events : [];
-  if (scoreboard.season?.year !== 2026 || scoreboard.season?.type !== 2 || events.length === 0) {
-    throw new Error(`Week ${week} returned no verified 2026 regular-season scoreboard events.`);
+  const scoreboardResponse = await getResponse(`/api/cfb/weekly-scoreboard?week=${week}`);
+  const scoreboard = await scoreboardResponse.json();
+  const scoreboardSource = scoreboardResponse.headers.get("X-AAW-CFB-Source") ?? (Array.isArray(scoreboard) ? "cfbd" : "espn");
+  const isCfbd = Array.isArray(scoreboard);
+  const events = isCfbd
+    ? scoreboard.map(game => ({
+        id: String(game.id ?? ""),
+        date: game.startDate,
+        competitions: [{
+          id: String(game.id ?? ""),
+          status: { type: { completed: game.completed === true } },
+          competitors: [
+            { homeAway: "home", team: { id: String(game.homeId ?? "") } },
+            { homeAway: "away", team: { id: String(game.awayId ?? "") } },
+          ],
+        }],
+      }))
+    : Array.isArray(scoreboard.events) ? scoreboard.events : [];
+  const validSchedule = isCfbd
+    ? scoreboard.length > 0 && scoreboard.every(game =>
+        Number(game.season) === 2026 &&
+        game.seasonType === "regular" &&
+        Number(game.week) === week
+      )
+    : scoreboard.season?.year === 2026 && scoreboard.season?.type === 2;
+  if (!validSchedule || events.length === 0) {
+    throw new Error(`Week ${week} returned no verified 2026 regular-season scoreboard events from ${scoreboardSource}.`);
   }
 
   let selected = null;
@@ -53,6 +80,9 @@ for (let week = 2; week <= 14; week += 1) {
         0
       );
       const teamRows = (summary.boxscore?.teams ?? []).length;
+      const expectedTeamIds = competitors.map(team => String(team.team?.id ?? "")).sort();
+      const actualTeamIds = (summary.header?.competitions?.[0]?.competitors ?? [])
+        .map(team => String(team.team?.id ?? "")).sort();
       if (
         String(summary.header?.id) !== gameId ||
         summary.header?.season?.year !== 2026 ||
@@ -60,6 +90,7 @@ for (let week = 2; week <= 14; week += 1) {
         Number(summary.header?.week) !== week ||
         String(summary.header?.competitions?.[0]?.id) !== gameId ||
         summary.header?.competitions?.[0]?.competitors?.length !== 2 ||
+        actualTeamIds.join(",") !== expectedTeamIds.join(",") ||
         !Array.isArray(summary.boxscore?.players) ||
         playerRows === 0 ||
         teamRows === 0
@@ -88,6 +119,7 @@ for (let week = 2; week <= 14; week += 1) {
 
   results.push({
     week,
+    scoreboardSource,
     scheduledGames: events.length,
     sampleGameId: selected.gameId,
     playerRows: selected.playerRows,
