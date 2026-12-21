@@ -16,7 +16,7 @@ export async function GET(request: Request) {
 
   const url = new URL(CFBD_PLAYERS_URL);
   url.searchParams.set("year", "2026");
-  url.searchParams.set("week", weeks[0]);
+  url.searchParams.set("week", Number(weeks[0]) <= 1 ? "1" : weeks[0]);
   url.searchParams.set("seasonType", "regular");
   url.searchParams.set("classification", "fbs");
 
