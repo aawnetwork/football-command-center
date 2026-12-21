@@ -8,7 +8,7 @@ import { loadTeamStats, startTeamChecks } from './team-stats-load';
 const format=(value:number|null,decimals=3)=>value===null||!Number.isFinite(value)?'—':value.toLocaleString('en-GB',{maximumFractionDigits:decimals});
 export function teamStatsWeekOptions(league:League,availableWeeks:readonly number[]=[],selectedWeek='') {
  const isCfb=String(league).toUpperCase()==='CFB',firstWeek=isCfb?0:1,lastWeek=isCfb?16:18;
- const values:number[]=Array.from({length:lastWeek-firstWeek+1},(_,index)=>firstWeek+index);
+ const values:number[]=isCfb?[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18];
  for(const value of availableWeeks)if(Number.isInteger(value)&&value>=firstWeek&&value<=lastWeek)values.push(value);
  if(selectedWeek!==''){const value=Number(selectedWeek);if(Number.isInteger(value)&&value>=firstWeek&&value<=lastWeek)values.push(value);}
  return [...new Set(values)].sort((a,b)=>a-b);
