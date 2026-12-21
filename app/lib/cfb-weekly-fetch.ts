@@ -373,7 +373,7 @@ export async function fetchCfbWeeklyTeamStats(
   // Week 7 has an existing retained team snapshot; keep using it unchanged.
   if (selectedWeek === 7) {
     return {
-      ...(await json<WeeklyTeams>(request, "/api/player-stats?view=teams&week=7", signal)),
+      ...(await json<WeeklyTeams>(request, "/cfb-team-week7-2026.json", signal)),
       refreshable: false,
     };
   }
