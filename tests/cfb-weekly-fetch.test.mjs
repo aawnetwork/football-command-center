@@ -75,7 +75,15 @@ test("weekly player stats fetch one streamed summary and one history record set 
       const id = Number(parsed.searchParams.get("gameId"));
       return Response.json(summary({ id, week: 5 }));
     }
-    if (parsed.pathname === "/api/cfb/weekly-history") return Response.json([]);
+    if (parsed.pathname === "/api/cfb/weekly-history") {
+      const gameId = parsed.searchParams.get("gameId");
+      return Response.json([{
+        player_id: "10", game_id: gameId, team_id: "194", season: 2026, week: 5,
+        season_type: "regular", category: "passing", previous_high: 100,
+        complete: true, reason: null, revision: 1,
+        captured_at: "2026-10-01T00:00:00Z", source: "CFBD"
+      }]);
+    }
     throw new Error("Unexpected route: " + parsed.pathname);
   };
   const games = Array.from({ length: 11 }, (_, index) => ({
@@ -99,6 +107,8 @@ test("weekly player stats fetch one streamed summary and one history record set 
     assert.equal(teamRows.length, 12);
     assert.deepEqual(playerRows.map(row => row.player).sort(), ["Away QB", "Home QB"]);
     assert.ok(playerRows.every(row => row.stat === "YDS" && row.category === "passing"));
+    assert.equal(playerRows.find(row => row.player === "Home QB").seasonHigh, true);
+    assert.equal(playerRows.find(row => row.player === "Away QB").seasonHigh, undefined);
     assert.equal(teamRows.filter(row => row.stat === "MARGIN").length, 2);
     assert.equal(teamRows.filter(row => row.stat === "SACKS").length, 2);
   }
