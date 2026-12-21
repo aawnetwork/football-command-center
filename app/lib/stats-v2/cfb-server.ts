@@ -88,7 +88,7 @@ async function GET(request: Request) {
       if(view==='leaders'){
         try{
           current=await load(null);
-          if(isFinalModel(current)){
+          if(current&&isFinalModel(current)){
             const snapshot=crypto.randomUUID();while(observations.size>=4)observations.delete(observations.keys().next().value!);
             observations.set(snapshot,{model:current,conference:params.get('conference'),expires:Date.now()+6*60*60*1000});
           }
