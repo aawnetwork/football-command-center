@@ -136,8 +136,9 @@ export function withCfbSeasonLive(data:Dataset, meta:Metadata, current:CurrentMo
   for(const participant of c?.competitors??[]){const team=participant.team?.id;if(team&&!current.lines.some(l=>l.games.some(g=>g.gameId==='espn:cfb:game:'+event.id&&g.team===team)))unavailableTeams.add(team);}
  }
  model.lines=model.lines.map(line=>{const live=liveById.get(line.id),games=live?.games.filter(g=>line.teams.includes(g.team))??[];
-  if(line.teams.some(team=>unavailableTeams.has(team))){const absent=Object.fromEntries(Object.keys(line.metrics).map(k=>[k,missing()])) as CfbMetrics;return {...line,metrics:absent,stints:line.stints.map(stint=>({...stint,metrics:absent})),playingNow:false,games};}
-  return {...line,playingNow:games.some(g=>g.playingNow),games};
+  // A missing current observation must not erase retained season totals.
+  const unavailable=line.teams.some(team=>unavailableTeams.has(team));
+  return {...line,playingNow:!unavailable&&games.some(g=>g.playingNow),games};
  });
  return model;
 }
