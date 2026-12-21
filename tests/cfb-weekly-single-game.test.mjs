@@ -51,7 +51,7 @@ test("weekly stats game shard fetches exactly one summary and returns the origin
     return Response.json(summary());
   };
   try {
-    const response = await GET(new Request("https://hub.test/api/player-stats?gameId=102&week=2&date=2026-09-12T18%3A00%3A00Z"));
+    const response = await GET(new Request("https://hub.test/api/player-stats?gameId=102&teamId=194&week=2&date=2026-09-12T18%3A00%3A00Z"));
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "public, max-age=60, s-maxage=300");
     const rows = await response.json();
@@ -109,7 +109,7 @@ test("weekly history lookups are cached per game shard", async () => {
     return Response.json(summary({ id, week: 2 }));
   };
   const makeRequest = (id, historyIds) => new Request(
-    `https://hub.test/api/player-stats?gameId=${id}&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyIds}`
+    `https://hub.test/api/player-stats?gameId=${id}&teamId=194&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyIds}`
   );
   try {
     const first = await GET(makeRequest("102", "102%2C103"));
