@@ -453,7 +453,7 @@ export async function fetchCfbWeeklyPlayerStats(
   if (!games.length) return [];
 
   const gameIds = games.map(game => String(game.id));
-  if (gameIds.some(id => !/^[1-9]\\d*$/.test(id)) || new Set(gameIds).size !== gameIds.length) {
+  if (gameIds.some(id => !/^[1-9]\d*$/.test(id)) || new Set(gameIds).size !== gameIds.length) {
     throw new Error("CFB scoreboard game IDs are invalid or duplicated.");
   }
 
