@@ -73,7 +73,7 @@ test('actual Team Stats effect keeps Current Week automatic, numbered weeks fixe
    await new Promise(setImmediate);cancel();release({week:10,refreshable:false});await new Promise(setImmediate);
    assert.equal(results.filter(Boolean).length,0,'a cancelled old selection cannot replace the current team data');
   }
-  assert.doesNotMatch(callback,/\\b(?:setSelectedWeek|setTeamWeek|setPlayerStats|setSeasonStats)\\s*\\(/);
+  assert.doesNotMatch(callback,/\b(?:setSelectedWeek|setTeamWeek|setPlayerStats|setSeasonStats)\s*\(/);
  });
 test('additive team API uses existing retrieval, exact team view isolation and no history reads',async()=>{
  const f=fixture();let calls=0;const original=globalThis.fetch;
