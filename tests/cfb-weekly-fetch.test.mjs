@@ -21,7 +21,7 @@ const scoreboardNormalizerUrl = moduleUrl([
   "    homeTeam: game.homeTeam, awayTeam: game.awayTeam, homePoints: game.homePoints, awayPoints: game.awayPoints,",
   "    completed: game.completed === true, live: false",
   "  }) : game);",
-  "  return { week: week ?? raw.week ?? null, games };",
+  "  return { week: week ?? (typeof raw.week === \"number\" ? raw.week : raw.week?.number ?? null), games };",
   "}"
 ].join("\n"));
 let source = await readFile(new URL("../app/lib/cfb-weekly-fetch.ts", import.meta.url), "utf8");
@@ -220,6 +220,20 @@ test("postseason Team Stats retain the existing ESPN team-view route", async () 
   const result = await fetchCfbWeeklyTeamStats(15, request);
   assert.deepEqual(calls, ["/api/player-stats?view=teams&week=15"]);
   assert.equal(result.week, 15);
+});
+test("Current Week falls back to ESPN Team Stats when the current slate is postseason", async () => {
+  const calls = [];
+  const postseason = { season: 2026, week: 16, games: 1, rows: [], complete: false };
+  const request = async url => {
+    const value = String(url); calls.push(value);
+    if (value === "/api/cfb/weekly-scoreboard") return Response.json({ week: { number: 16 }, games: [{ id: 901, completed: false }] });
+    if (value === "/api/player-stats?view=teams&week=16") return Response.json(postseason);
+    throw new Error("Unexpected route: " + value);
+  };
+  const result = await fetchCfbWeeklyTeamStats(null, request);
+  assert.deepEqual(calls, ["/api/cfb/weekly-scoreboard", "/api/player-stats?view=teams&week=16"]);
+  assert.equal(result.week, 16);
+  assert.equal(result.refreshable, true);
 });
 test("Week 7 uses its retained static team snapshot without upstream requests", async () => {
   const calls = [];
