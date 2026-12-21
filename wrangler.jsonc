@@ -14,5 +14,8 @@
   "observability": {
     "enabled": true
   },
-  "previews": {}
+  "previews": {},
+  "limits": {
+    "cpu_ms": 10
+  }
 }
