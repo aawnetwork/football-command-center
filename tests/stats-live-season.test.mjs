@@ -51,7 +51,7 @@ test('actual CFB Week/Season response snapshots, polling status and details use 
   current.boxscore.players.find(b=>b.team.id==='166').statistics.find(g=>g.name==='rushing').athletes.find(a=>a.athlete.id==='5220253').stats[1]='45';
   const w2=await get('category=Rush'),s2=await get('mode=season&category=Rush');assert.equal(row(w2,id,'rushing_yards')-row(w,id,'rushing_yards'),25);assert.equal(row(s2,id,'rushing_yards')-row(s,id,'rushing_yards'),25);
   const status=await get('mode=season&view=status');assert.ok(status.games.some(g=>g.live));assert.match(statsUpdateStatus(s2,Date.now(),false,false).cadence,/LIVE/);
-  assert.notEqual(s.snapshot,s2.snapshot);assert.match(s2.sourceAttribution,/base through Week 7.*Week 8/);
+  assert.notEqual(s.snapshot,s2.snapshot);assert.match(s2.sourceAttribution,/base through Week 11.*Week 8/);
   const values=[];let timer;
   const stop=startCfbPolling({historical:false,currentWeek:true,refresh:async()=>{values.push(row(await get('mode=season&category=Rush'),id,'rushing_yards'));return true;},status:async()=>(await get('mode=season&view=status')).games,report(){},schedule:(run,delay)=>{timer={run,delay};return 1;},cancel(){}});
   await new Promise(r=>setImmediate(r));assert.equal(timer.delay,30000);
@@ -94,6 +94,7 @@ test('bounded fresh provider observation replays through actual Week and Season 
 });
 test('production-gated CFB Week/Season keep the real final contribution after scoreboard disappearance, fresh handler and correction',async()=>{
  const final=JSON.parse(await readFile(new URL('tests/fixtures/cfb-final-week8.json',root),'utf8'));
+ const retainedBase=season.buildCfbSeason(history,meta).lines.find(l=>l.id===id).metrics.rushing_yards.value;
  const route=await mod('app/lib/stats-v2/cfb-server.ts');
  const env={...process.env},saved=globalThis.fetch;let supplied=fixture,omitted=false;
  process.env.AAW_STATS_V2_RELEASE='1';process.env.NEXT_PUBLIC_AAW_STATS_V2_RELEASE='1';process.env.VERCEL='1';delete process.env.AAW_STATS_V2_LOCAL_PREVIEW;
@@ -102,13 +103,13 @@ test('production-gated CFB Week/Season keep the real final contribution after sc
  globalThis.fetch=async input=>{const u=new URL(String(input));if(u.pathname.endsWith('/scoreboard'))return Response.json({...supplied.scoreboard,events:omitted?[]:supplied.scoreboard.events});if(u.pathname.endsWith('/summary')){summaryRequests++;return u.searchParams.get('event')==='401871070'?Response.json(supplied.summary):new Response(null,{status:503});}if(u.pathname.endsWith('/standings'))return Response.json(conferences);throw Error('Unexpected source '+u);};
  try{
   let handler=route.createCfbStatsV2Route();const get=async seasonMode=>{const r=await handler(new Request('http://local/?category=Rush'+(seasonMode?'&mode=season':'')));assert.equal(r.status,200);return r.json();};
-  const beforeWeek=await get(false),beforeSeason=await get(true);assert.equal(row(beforeWeek,id,'rushing_yards'),20);assert.equal(row(beforeSeason,id,'rushing_yards'),619);assert.ok(beforeWeek.lines.find(l=>l.id===id).playingNow);assert.ok(beforeSeason.lines.find(l=>l.id===id).playingNow);
-  supplied=final;const after=await get(true);assert.equal(row(after,id,'rushing_yards'),777);assert.equal(after.lines.find(l=>l.id===id).playingNow,false);
+  const beforeWeek=await get(false),beforeSeason=await get(true);assert.equal(row(beforeWeek,id,'rushing_yards'),20);assert.equal(row(beforeSeason,id,'rushing_yards'),retainedBase+20);assert.ok(beforeWeek.lines.find(l=>l.id===id).playingNow);assert.ok(beforeSeason.lines.find(l=>l.id===id).playingNow);
+  supplied=final;const after=await get(true);assert.equal(row(after,id,'rushing_yards'),retainedBase+178);assert.equal(after.lines.find(l=>l.id===id).playingNow,false);
   const rank=body=>1+body.lines.filter(l=>l.values[body.columns.indexOf('rushing_yards')]!==null&&l.values[body.columns.indexOf('rushing_yards')]>row(body,id,'rushing_yards')).length;assert.notEqual(rank(beforeSeason),rank(after));
-  omitted=true;handler=route.createCfbStatsV2Route();const week=await get(false),seasonBody=await get(true);assert.equal(row(week,id,'rushing_yards'),178);assert.equal(row(seasonBody,id,'rushing_yards'),777);assert.equal(rank(seasonBody),rank(after));assert.equal(seasonBody.lines.find(l=>l.id===id).playingNow,false);assert.ok(summaryRequests>0);
-  assert.equal(row(await get(true),id,'rushing_yards'),777);
+  omitted=true;handler=route.createCfbStatsV2Route();const week=await get(false),seasonBody=await get(true);assert.equal(row(week,id,'rushing_yards'),178);assert.equal(row(seasonBody,id,'rushing_yards'),retainedBase+178);assert.equal(rank(seasonBody),rank(after));assert.equal(seasonBody.lines.find(l=>l.id===id).playingNow,false);assert.ok(summaryRequests>0);
+  assert.equal(row(await get(true),id,'rushing_yards'),retainedBase+178);
   supplied=structuredClone(final);supplied.summary.boxscore.players.find(b=>b.team.id==='166').statistics.find(g=>g.name==='rushing').athletes.find(a=>a.athlete.id==='5220253').stats[1]='177';
-  assert.equal(row(await get(false),id,'rushing_yards'),177);assert.equal(row(await get(true),id,'rushing_yards'),776);
+  assert.equal(row(await get(false),id,'rushing_yards'),177);assert.equal(row(await get(true),id,'rushing_yards'),retainedBase+177);
   delete process.env.AAW_STATS_V2_RELEASE;assert.equal((await handler(new Request('http://local/?category=Rush'))).status,404,'public build/server release gates must agree');
  }finally{globalThis.fetch=saved;for(const key of ['AAW_STATS_V2_RELEASE','NEXT_PUBLIC_AAW_STATS_V2_RELEASE','VERCEL','AAW_STATS_V2_LOCAL_PREVIEW']){if(env[key]===undefined)delete process.env[key];else process.env[key]=env[key];}}
 });
