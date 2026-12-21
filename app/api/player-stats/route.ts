@@ -13,12 +13,21 @@ const ESPN_SCOREBOARD_URL =
 const ESPN_SUMMARY_URL =
   "https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary";
 
+const PLAYER_SUPPORTED_LABELS: Record<string, Set<string>> = {
+  passing: new Set(["YDS", "TD", "INT"]),
+  rushing: new Set(["YDS", "TD", "INT"]),
+  receiving: new Set(["YDS", "TD", "INT"]),
+  defensive: new Set(["TOT", "SACKS", "TFL", "PD", "TD", "INT", "FF", "FR"]),
+  interceptions: new Set(["INT", "TD"]),
+  fumbles: new Set(["REC"]),
+};
+
 const sharePlayerStats = createCfbPlayerStatsFlights();
 
 // Cache only the current game's read-only history rows; loading an entire week's records exceeded the Worker CPU budget.
 const cfbWeeklyHistoryCache = new Map<string, { expiresAt: number; promise: Promise<ReturnType<typeof indexCfbHistory>> }>();
 function loadCfbWeeklyHistory(gameId: string) {
-  if (!/^[1-9]\d*$/.test(gameId)) return Promise.resolve([]);
+  if (!/^[1-9]\d*$/.test(gameId)) return Promise.resolve(indexCfbHistory([]));
   const key = gameId;
   const now = Date.now();
   const cached = cfbWeeklyHistoryCache.get(key);
