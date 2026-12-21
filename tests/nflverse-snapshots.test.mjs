@@ -13,7 +13,7 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
  try{
   let playerSource=await readFile(new URL('../app/api/nfl/stats/route.ts',import.meta.url),'utf8');
   playerSource=playerSource.replace('import { loadNflLiveStats } from "../live-stats";','const loadNflLiveStats=async()=>null;')
-   .replace(/import \\{[^\\n]+\\} from '\\.\\.\\/\\.\\.\\/\\.\\.\\/lib\\/nflverse-snapshots';/,\`import {deriveNflverseRows,parseWeeklyPlayers,parseSeasonTeams} from \${JSON.stringify(new URL('../app/lib/nflverse-snapshots.ts',import.meta.url).href)};const loadNflverseSnapshot=globalThis[\${JSON.stringify(key)}];\`)
+   .replace(/import \{[^\n]+\} from '\.\.\/\.\.\/\.\.\/lib\/nflverse-snapshots';/, 'import {deriveNflverseRows,parseWeeklyPlayers,parseSeasonTeams} from '+JSON.stringify(new URL('../app/lib/nflverse-snapshots.ts',import.meta.url).href)+';const loadNflverseSnapshot=globalThis['+JSON.stringify(key)+'];')
    .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};');
   const playerRoute=await import(compile(playerSource));
   const oldPlayer=await readFile(new URL('./fixtures/nfl-player-before.txt',import.meta.url),'utf8');
