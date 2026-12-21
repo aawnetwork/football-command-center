@@ -7,9 +7,12 @@ import { conferences, rankTeamRows, teamColumns, defaultTeamColumn, teamRefreshL
 import { loadTeamStats, startTeamChecks } from './team-stats-load';
 const format=(value:number|null,decimals=3)=>value===null||!Number.isFinite(value)?'—':value.toLocaleString('en-GB',{maximumFractionDigits:decimals});
 export function teamStatsWeekOptions(league:League,availableWeeks:readonly number[]=[],selectedWeek='') {
- const firstWeek=league==='CFB'?0:1,lastWeek=league==='CFB'?16:18;
- const defaults=league==='CFB'?Array.from({length:17},(_,i)=>i):Array.from({length:18},(_,i)=>i+1);
- return [...new Set([...defaults,...availableWeeks,...(selectedWeek?[Number(selectedWeek)]:[])])].filter(value=>Number.isInteger(value)&&value>=firstWeek&&value<=lastWeek).sort((a,b)=>a-b);
+ const isCfb=String(league).toUpperCase()==='CFB',firstWeek=isCfb?0:1,lastWeek=isCfb?16:18;
+ const values:number[]=[];
+ for(let value=firstWeek;value<=lastWeek;value++)values.push(value);
+ for(const value of availableWeeks)if(Number.isInteger(value)&&value>=firstWeek&&value<=lastWeek)values.push(value);
+ if(selectedWeek!==''){const value=Number(selectedWeek);if(Number.isInteger(value)&&value>=firstWeek&&value<=lastWeek)values.push(value);}
+ return [...new Set(values)].sort((a,b)=>a-b);
 }
 export default function TeamStats({league}:{league:League}){
  const [mode,setMode]=useState<Mode>('weekly'),[week,setWeek]=useState(''),[group,setGroup]=useState<Group>('Offense');

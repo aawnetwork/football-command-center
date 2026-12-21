@@ -17,7 +17,7 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
    .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};');
   const playerRoute=await import(compile(playerSource));
   const oldPlayer=await readFile(new URL('./fixtures/nfl-player-before.txt',import.meta.url),'utf8');
-  const oldSource=oldPlayer.replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};').replace('import { loadLiveNflStats } from "../live-stats";','const loadLiveNflStats=async()=>null;');
+  const oldSource=oldPlayer.replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};').replace('import { loadLiveNflStats } from "data:text/javascript,export%20const%20loadNflLiveStats%3Dasync()%3D%3Enull%3Bexport%20const%20loadNflLiveSource%3Dasync()%3D%3Enull%3B";','const loadLiveNflStats=async()=>null;');
   const oldRoute=await import(compile(oldSource));
   for(const query of ['mode=weekly&week=1','mode=weekly&week=2','mode=weekly&week=99','mode=season','']){
    const request=new Request('https://test/?'+query);

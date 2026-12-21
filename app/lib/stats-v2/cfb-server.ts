@@ -12,8 +12,8 @@ type Model = ReturnType<typeof buildReportedCfbModel>&{events:EspnEvent[]};
 const observationStores=new WeakMap<Function,Map<string,{model:Model;expires:number;conference:string|null}>>();
 const isFinalModel=(model:Model)=>model.events.length>0&&model.events.every(event=>event.competitions?.[0]?.status?.type?.completed===true);
 export function createCfbStatsV2Route(discover:typeof stableGameDiscovery=stableGameDiscovery){
-let observations=observationStores.get(discover);
-if(!observations){observations=new Map();observationStores.set(discover,observations);}
+const observations=observationStores.get(discover)??new Map<string,{model:Model;expires:number;conference:string|null}>();
+observationStores.set(discover,observations);
 const pending = new Map<string, Promise<Model>>();
 async function json(url: string) { return (await publicSource(url)).value as { season?: {year?:number;type?:number}; leagues?: {season?: {year?:number;type?:{type?:number}}}[]; week?:{number?:number}; events?:EspnEvent[] }; }
 async function scoreboard(week: number | null, calendar = false) {
