@@ -2,17 +2,17 @@ const baseUrl = (process.env.AAW_CFB_PREVIEW_URL ?? "https://fix-cfb-weekly-cpu-
 const timeoutMs = 30_000;
 
 async function getJson(path) {
-  const response = await fetch(\`\${baseUrl}\${path}\`, { signal: AbortSignal.timeout(timeoutMs) });
-  if (!response.ok) throw new Error(\`\${path} returned HTTP \${response.status}\`);
+  const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
   return response.json();
 }
 
 const results = [];
 for (let week = 2; week <= 14; week += 1) {
-  const scoreboard = await getJson(\`/api/cfb/weekly-scoreboard?week=\${week}\`);
+  const scoreboard = await getJson(`/api/cfb/weekly-scoreboard?week=${week}`);
   const events = Array.isArray(scoreboard.events) ? scoreboard.events : [];
   if (scoreboard.season?.year !== 2026 || scoreboard.season?.type !== 2 || events.length === 0) {
-    throw new Error(\`Week \${week} returned no verified 2026 regular-season scoreboard events.\`);
+    throw new Error(`Week ${week} returned no verified 2026 regular-season scoreboard events.`);
   }
 
   let selected = null;
@@ -31,7 +31,7 @@ for (let week = 2; week <= 14; week += 1) {
         date,
         completed: String(competition.status?.type?.completed === true),
       });
-      const summary = await getJson(\`/api/cfb/weekly-summary?\${params.toString()}\`);
+      const summary = await getJson(`/api/cfb/weekly-summary?${params.toString()}`);
       const playerRows = (summary.boxscore?.players ?? []).reduce(
         (total, team) => total + (team.statistics ?? []).reduce(
           (teamTotal, category) => teamTotal + (category.athletes ?? []).reduce(
@@ -54,7 +54,7 @@ for (let week = 2; week <= 14; week += 1) {
         playerRows === 0 ||
         teamRows === 0
       ) {
-        lastSummaryError = \`game \${gameId} returned incomplete raw summary data\`;
+        lastSummaryError = `game ${gameId} returned incomplete raw summary data`;
         continue;
       }
       selected = { gameId, playerRows, teamRows };
@@ -64,15 +64,15 @@ for (let week = 2; week <= 14; week += 1) {
     }
   }
 
-  if (!selected) throw new Error(\`Week \${week} had no usable player summary in the first five events. \${lastSummaryError}\`);
+  if (!selected) throw new Error(`Week ${week} had no usable player summary in the first five events. ${lastSummaryError}`);
 
-  const historyResponse = await fetch(\`\${baseUrl}/api/cfb/weekly-history?gameId=\${encodeURIComponent(selected.gameId)}\`, {
+  const historyResponse = await fetch(`${baseUrl}/api/cfb/weekly-history?gameId=${encodeURIComponent(selected.gameId)}`, {
     signal: AbortSignal.timeout(timeoutMs),
   });
   let historyRows = null;
   if (historyResponse.ok) {
     const history = await historyResponse.json();
-    if (!Array.isArray(history)) throw new Error(\`Week \${week} history endpoint returned an invalid payload.\`);
+    if (!Array.isArray(history)) throw new Error(`Week ${week} history endpoint returned an invalid payload.`);
     historyRows = history.length;
   }
 
@@ -87,4 +87,4 @@ for (let week = 2; week <= 14; week += 1) {
   });
 }
 
-console.log(\`CFB streamed weekly preview smoke test passed: \${JSON.stringify(results)}\`);
+console.log(`CFB streamed weekly preview smoke test passed: ${JSON.stringify(results)}`);
