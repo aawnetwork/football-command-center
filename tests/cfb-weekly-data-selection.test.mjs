@@ -10,11 +10,11 @@ const compile = source => 'data:text/javascript;base64,' + Buffer.from(ts.transp
 
 const executable = route
   .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';", `
-    const indexCfbHistory = () => new Map();
+    const indexCfbHistory = () => ({});
     const loadCfbPreviousHighs = async () => [];
     const seasonHighEligible = () => false;
   `)
-  .replace('import { NextResponse } from "next/server";', 'const NextResponse = { json: (body, init) => new Response(JSON.stringify(body), init) };')
+  .replace('import { NextResponse } from "next/server";', 'const NextResponse = { json: Response.json };')
   .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";', 'const createCfbPlayerStatsFlights = () => (_request, load) => load();')
   .replace('import { isTeamPlaying } from "../../lib/gameday-status";', 'const isTeamPlaying = () => false;');
 
@@ -63,17 +63,46 @@ function summary(id) {
   };
 }
 
-test('legacy weekly player-stat fan-out is rejected before contacting ESPN', async () => {
+test('weekly player Stats requests the explicit 2026 week and returns only that week', async () => {
   const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => { calls++; throw new Error('unexpected upstream request'); };
-  try {
-    for (const week of ['0', '1', '2', '14']) {
-      const response = await GET(new Request(`https://hub.test/api/player-stats?week=${week}`));
-      assert.equal(response.status, 400);
-      assert.match((await response.json()).error, /one-game request/);
+  const scoreboardRequests = [];
+  const summaryRequests = [];
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/scoreboard')) {
+      scoreboardRequests.push(url);
+      return Response.json({
+        season: { year: 2026, type: 2 },
+        events: events.filter(item => {
+          const requested = Number(url.searchParams.get('week'));
+          return item.week.number === requested;
+        })
+      });
     }
-    assert.equal(calls, 0);
+    const id = url.searchParams.get('event');
+    summaryRequests.push(id);
+    return Response.json(summary(id));
+  };
+
+  try {
+    for (const [selectedWeek, expectedIds, expectedEspnWeek] of [
+      [0, ['100'], '1'],
+      [1, ['101'], '1'],
+      [2, ['102'], '2'],
+      [14, ['114'], '14']
+    ]) {
+      scoreboardRequests.length = 0;
+      summaryRequests.length = 0;
+      const response = await GET(new Request(`https://hub.test/api/player-stats?week=${selectedWeek}`));
+      assert.equal(response.status, 200);
+      const rows = await response.json();
+      assert.deepEqual([...new Set(rows.map(row => String(row.gameId)))], expectedIds);
+      assert.deepEqual(summaryRequests, expectedIds);
+      assert.equal(scoreboardRequests.length, 1);
+      assert.equal(scoreboardRequests[0].searchParams.get('year'), '2026');
+      assert.equal(scoreboardRequests[0].searchParams.get('seasontype'), '2');
+      assert.equal(scoreboardRequests[0].searchParams.get('week'), expectedEspnWeek);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
