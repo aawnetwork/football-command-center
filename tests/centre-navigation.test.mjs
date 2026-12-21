@@ -46,7 +46,7 @@ test('Standings secondary navigation, conference filters and league-specific mod
   const team={team:'Example',abbreviation:'EX',logo:null,overall:'5-1',conference:'3-0',division:'2-0',winPct:'.833',streak:'W2',seed:'1'};
   const state=[2026,[{name:sport==='CFB'?'ACC':'AFC East',conference:sport==='CFB'?'ACC':'AFC',teams:[team]}],'All','conferences','divisions',true,false,null];let index=0;
   const react={useState:()=>{const i=index++;return[state[i],v=>state[i]=v];},useEffect(){},useMemo:fn=>fn()};
-  const {StandingsPanel}=load('app/features/standings/StandingsPanel.tsx',{'react':react,'./CfbRankings':{CfbRankings:()=>createElement('p',null,'Rankings fixture')}});
+  const {StandingsPanel}=load('app/features/standings/StandingsPanel.tsx',{'react':react,'./CfbRankings':{CfbRankings:()=>createElement('p',null,'Rankings fixture')},'../football/PlayoffBracket':{PlayoffBracket:({league})=>createElement('p',null,league==='NFL'?'AFC Playoff Picture':'CFP Bracket')}});
   const render=()=>{index=0;return StandingsPanel({sport});};
   const tree=render(),markup=html(tree);assert.ok(markup.indexOf('centre-secondary-nav')<markup.indexOf('<h2>Standings'));
   assert.match(markup,/Example/);
