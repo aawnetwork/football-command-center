@@ -10,7 +10,7 @@ Legacy multi-game weekly requests are rejected before summary fan-out so an old 
 
 ## History and team data
 
-All game shards for a selected week carry the same `historyGameIds` set. A warm Worker isolate coalesces the corresponding read-only Supabase history lookup and briefly caches the result, rather than issuing one history RPC for every game. The cache is keyed by the sorted, unique game-ID set.
+Each game shard requests only that game's read-only Supabase history rows. A warm Worker isolate briefly caches the result by game ID, so retries and repeat requests do not repeat the RPC. This avoids loading and indexing every game's history rows in a week inside a single 10 ms Worker invocation.
 
 Team statistics use the same one-game request pattern. The browser merges per-game observations by game/team identity, retaining FBS membership exclusions and unverified-team information. The existing Week 7 team snapshot remains available.
 
