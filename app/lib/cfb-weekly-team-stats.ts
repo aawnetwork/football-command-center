@@ -7,7 +7,7 @@ type Competition={id?:string;status?:{type?:{state?:string;completed?:boolean}};
 type Event={id?:string;date?:string;season?:{year?:number;type?:number};week?:{number?:number};competitions?:Competition[]};
 type Summary={header?:{id?:string;season?:{year?:number;type?:number};week?:number;competitions?:Competition[]};boxscore?:{teams?:{team?:Team;statistics?:{name?:string;displayValue?:unknown}[]}[];players?:{team?:Team;statistics?:{name?:string;labels?:string[];totals?:unknown[]}[]}[]}};
 export type TeamGame={teamId:string;team:string;gameId:string;values:Record<Category,number|null>};
-export type WeeklyTeams={season:2026;week:number;games:number;observedAt:string;rows:TeamGame[];excludedNonFbs:number;unverifiedTeams:number;complete:false;pendingTeams?:string[];completedTeams?:string[];snapshot?:boolean};
+export type WeeklyTeams={season:2026;week:number;games:number;observedAt:string;rows:TeamGame[];excludedNonFbs:number;unverifiedTeams:number;complete:false;pendingTeams?:string[];completedTeams?:string[];excludedTeamIds?:string[];unverifiedTeamIds?:string[];snapshot?:boolean};
 const teams=membership.teams as Record<string,{name:string;fbs:boolean}>;
 export function cfbTeamNumber(raw:unknown):number|null {
  if(typeof raw!=='number'&&typeof raw!=='string')return null;
