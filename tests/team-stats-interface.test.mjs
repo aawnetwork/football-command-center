@@ -50,7 +50,13 @@ test('CFB uses exact FBS membership, reports missing values, and keeps tackles s
  assert.equal(data.rows.find(r=>r.id===cfbOther).values['total-defense'],10);assert.equal(data.rows.find(r=>r.id===cfbOther).values.sacks,.5);
  const conflict=weekData();conflict.rows.push(conflict.rows[0]);assert.equal(cfbWeeklyData(conflict,'7',columns).rows.find(r=>r.id===cfbId).values['total-offense'],null);
 });
-test('CFB Week 0 is a valid regular-season Team Stats period and remains selectable',()=>{\n const columns=[...teamColumns('CFB','weekly','Offense'),...teamColumns('CFB','weekly','Defense')];\n const data=cfbWeeklyData(weekData(0),'0',columns);\n assert.equal(data.week,0);assert.deepEqual(data.availableWeeks,Array.from({length:15},(_,i)=>i));\n assert.equal(data.rows.length,2);assert.throws(()=>cfbWeeklyData(weekData(1),'0',columns),/period/);\n});\ntest('conference selection recalculates competition ranks; search retains those ranks and true zeros',()=>{
+test('CFB Week 0 is a valid regular-season Team Stats period and remains selectable',()=>{
+ const columns=[...teamColumns('CFB','weekly','Offense'),...teamColumns('CFB','weekly','Defense')];
+ const data=cfbWeeklyData(weekData(0),'0',columns);
+ assert.equal(data.week,0);assert.deepEqual(data.availableWeeks,Array.from({length:15},(_,i)=>i));
+ assert.equal(data.rows.length,2);assert.throws(()=>cfbWeeklyData(weekData(1),'0',columns),/period/);
+});
+test('conference selection recalculates competition ranks; search retains those ranks and true zeros',()=>{
  const rows=[{id:'a',name:'Alpha',aliases:['School A'],conferenceId:'1',values:{x:10}},{id:'b',name:'Beta',aliases:[],conferenceId:'2',values:{x:20}},{id:'c',name:'Charlie',aliases:[],conferenceId:'1',values:{x:10}},{id:'d',name:'Delta',aliases:[],conferenceId:'1',values:{x:0}},{id:'e',name:'Echo',aliases:[],conferenceId:null,values:{x:null}}];
  const all=rankTeamRows(rows,'x',false,'','');assert.equal(all.rows[0].id,'b');assert.equal(all.rows.find(r=>r.id==='a').rank,2);assert.equal(all.rows.at(-1).rank,null);
  const filtered=rankTeamRows(rows,'x',false,'1','');assert.deepEqual(filtered.rows.map(r=>r.rank),[1,1,3]);assert.equal(filtered.supported,3);assert.equal(rankTeamRows(rows,'x',false,'1','school a').rows[0].rank,1);
