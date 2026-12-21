@@ -9,10 +9,24 @@ export type CfbGameReference = {
   startDate: string;
   homeTeamId?: string | number | null;
   awayTeamId?: string | number | null;
+  homeTeam?: string;
+  awayTeam?: string;
+  homePoints?: number | null;
+  awayPoints?: number | null;
   completed?: boolean;
   live?: boolean;
 };
 type Fetcher = typeof fetch;
+type CfbdAthlete = { id?: string | number; name?: string; stat?: unknown };
+type CfbdType = { name?: string; athletes?: CfbdAthlete[] };
+type CfbdCategory = { name?: string; types?: CfbdType[] };
+type CfbdTeam = {
+  team?: string;
+  homeAway?: "home" | "away";
+  points?: number | null;
+  categories?: CfbdCategory[];
+};
+type CfbdPlayerGame = { id?: string | number; teams?: CfbdTeam[] };
 type Summary = {
   header?: {
     id?: string;
@@ -23,7 +37,7 @@ type Summary = {
   boxscore?: {
     teams?: {
       team?: { id?: string };
-      statistics?: { name?: string; displayValue?: string }[];
+      statistics?: { name?: string; displayValue?: string | null }[];
     }[];
     players?: {
       team?: { id?: string; displayName?: string; shortDisplayName?: string };
@@ -37,7 +51,6 @@ type Summary = {
   };
 };
 
-const CFB_2026_WEEK_ZERO_CUTOFF = "2026-09-01T00:00:00.000Z";
 const PLAYER_SUPPORTED_LABELS: Record<string, Set<string>> = {
   passing: new Set(["YDS", "TD", "INT"]),
   rushing: new Set(["YDS", "TD", "INT"]),
@@ -63,18 +76,203 @@ async function mapWithConcurrency<T, R>(
   return output;
 }
 
-const RETRYABLE_UPSTREAM_STATUSES = new Set([403, 408, 425, 429, 500, 502, 503, 504]);
+const RETRYABLE_UPSTREAM_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 async function json<T>(request: Fetcher, url: string, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const response = await request(url, { cache: "no-store", signal });
     if (response.ok) return response.json() as Promise<T>;
     if (!RETRYABLE_UPSTREAM_STATUSES.has(response.status) || attempt === 2) {
-      throw new Error(`CFB weekly request failed (${response.status}).`);
+      throw new Error("CFB weekly request failed (" + response.status + ").");
     }
     await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
   }
   throw new Error("CFB weekly request failed after retries.");
+}
+
+function numericValue(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const direct = typeof value === "number" ? value : Number(value);
+  const parsed = Number.isFinite(direct)
+    ? direct
+    : Number(String(value).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function sumType(team: CfbdTeam | undefined, categoryName: string, typeName: string): number | null {
+  const category = (team?.categories ?? []).find(
+    item => String(item.name ?? "").toLowerCase() === categoryName
+  );
+  const type = category?.types?.find(item => item.name === typeName);
+  if (!type) return null;
+  const values = (type.athletes ?? []).map(athlete => numericValue(athlete.stat));
+  if (values.some(value => value !== null)) {
+    return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  }
+  return type.athletes?.length === 0 ? 0 : null;
+}
+
+function cfbdGameToSummary(
+  rawGame: CfbdPlayerGame | null,
+  game: CfbGameReference,
+  week: number
+): Summary {
+  const homeId = game.homeTeamId == null ? "" : String(game.homeTeamId);
+  const awayId = game.awayTeamId == null ? "" : String(game.awayTeamId);
+  if (
+    !Number.isSafeInteger(game.id) || game.id <= 0 ||
+    !/^[1-9]\d*$/.test(homeId) || !/^[1-9]\d*$/.test(awayId) || homeId === awayId
+  ) {
+    throw new Error("CFBD scoreboard team identity is invalid.");
+  }
+
+  const rawTeams = rawGame?.teams ?? [];
+  const rawHome = rawTeams.find(team => team.homeAway === "home");
+  const rawAway = rawTeams.find(team => team.homeAway === "away");
+  if (rawGame && (rawTeams.length !== 2 || !rawHome || !rawAway)) {
+    throw new Error("CFBD player-stat participants could not be verified.");
+  }
+
+  const homeTeam = game.homeTeam ?? rawHome?.team ?? "Unknown";
+  const awayTeam = game.awayTeam ?? rawAway?.team ?? "Unknown";
+  const homePoints = game.homePoints ?? rawHome?.points ?? null;
+  const awayPoints = game.awayPoints ?? rawAway?.points ?? null;
+  const completed = game.completed === true;
+  const live = game.live === true;
+  const state = completed ? "post" : live ? "in" : "pre";
+  const statusType = {
+    name: completed ? "STATUS_FINAL" : live ? "STATUS_IN_PROGRESS" : "STATUS_SCHEDULED",
+    state,
+    completed,
+    shortDetail: completed ? "Final" : live ? "In Progress" : "Scheduled",
+  };
+  const competitors = [
+    {
+      homeAway: "home",
+      team: { id: homeId, displayName: homeTeam },
+      score: homePoints == null ? undefined : String(homePoints),
+      records: [],
+    },
+    {
+      homeAway: "away",
+      team: { id: awayId, displayName: awayTeam },
+      score: awayPoints == null ? undefined : String(awayPoints),
+      records: [],
+    },
+  ];
+  const competition = {
+    id: String(game.id),
+    date: game.startDate,
+    competitors,
+    status: { type: statusType },
+  };
+
+  const teamForSide = (side: "home" | "away") => side === "home" ? rawHome : rawAway;
+  const teamIdForSide = (side: "home" | "away") => side === "home" ? homeId : awayId;
+  const displayNameForSide = (side: "home" | "away") => side === "home" ? homeTeam : awayTeam;
+
+  const playerBoxes = (["home", "away"] as const).map(side => {
+    const team = teamForSide(side);
+    const statistics = (team?.categories ?? []).map(category => {
+      const types = category.types ?? [];
+      const labels = types.map(type => String(type.name ?? ""));
+      const athleteMap = new Map<string, {
+        athlete: { id: string; displayName: string };
+        stats: unknown[];
+      }>();
+
+      types.forEach((type, typeIndex) => {
+        for (const athlete of type.athletes ?? []) {
+          const id = String(athlete.id ?? "");
+          const name = String(athlete.name ?? "");
+          if (!/^[1-9]\d*$/.test(id) || !name) continue;
+          let entry = athleteMap.get(id);
+          if (!entry) {
+            entry = {
+              athlete: { id, displayName: name },
+              stats: Array(labels.length).fill(undefined),
+            };
+            athleteMap.set(id, entry);
+          }
+          entry.stats[typeIndex] = athlete.stat;
+        }
+      });
+
+      const athletes = [...athleteMap.values()];
+      const totals = labels.map((_label, index) => {
+        const values = athletes.map(athlete => numericValue(athlete.stats[index]));
+        if (values.some(value => value !== null)) {
+          return values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+        }
+        return athletes.length === 0 ? 0 : null;
+      });
+
+      return { name: category.name, labels, athletes, totals };
+    });
+
+    return {
+      team: { id: teamIdForSide(side), displayName: displayNameForSide(side) },
+      statistics,
+    };
+  });
+
+  const teamBoxes = (["home", "away"] as const).map(side => {
+    const team = teamForSide(side);
+    const passing = sumType(team, "passing", "YDS");
+    const rushing = sumType(team, "rushing", "YDS");
+    const total = passing !== null || rushing !== null
+      ? (passing ?? 0) + (rushing ?? 0)
+      : null;
+    const interceptions = sumType(team, "passing", "INT");
+    const lostFumbles = sumType(team, "fumbles", "LOST");
+    const turnovers = interceptions !== null || lostFumbles !== null
+      ? (interceptions ?? 0) + (lostFumbles ?? 0)
+      : null;
+    const statistics: { name: string; displayValue: string | null }[] = [];
+    if (total !== null) statistics.push({ name: "totalYards", displayValue: String(total) });
+    if (passing !== null) statistics.push({ name: "netPassingYards", displayValue: String(passing) });
+    if (rushing !== null) statistics.push({ name: "rushingYards", displayValue: String(rushing) });
+    if (turnovers !== null) statistics.push({ name: "turnovers", displayValue: String(turnovers) });
+    return { team: { id: teamIdForSide(side) }, statistics };
+  });
+
+  return {
+    header: {
+      id: String(game.id),
+      season: { year: 2026, type: 2 },
+      week,
+      competitions: [competition],
+    },
+    boxscore: {
+      teams: teamBoxes,
+      players: playerBoxes,
+    },
+  };
+}
+
+function boardForGame(game: CfbGameReference, week: number, summary: Summary) {
+  const competition = summary.header?.competitions?.[0];
+  return {
+    season: { year: 2026, type: 2 },
+    week: { number: week },
+    events: [{
+      id: String(game.id),
+      date: game.startDate,
+      season: { year: 2026, type: 2 },
+      week: { number: week },
+      competitions: [competition],
+    }],
+  };
+}
+
+async function loadCfbdWeeklyPlayers(
+  week: number,
+  request: Fetcher,
+  signal?: AbortSignal
+): Promise<CfbdPlayerGame[]> {
+  const data = await json<unknown>(request, "/api/cfb/weekly-players?week=" + week, signal);
+  if (!Array.isArray(data)) throw new Error("CFBD weekly player statistics are not a game array.");
+  return data as CfbdPlayerGame[];
 }
 
 export async function fetchCfbWeeklyScoreboard(
@@ -82,89 +280,18 @@ export async function fetchCfbWeeklyScoreboard(
   request: Fetcher = fetch,
   signal?: AbortSignal
 ) {
-  if (week !== null && (!Number.isSafeInteger(week) || week < 0 || week > 14)) {
+  if (week !== null && (!Number.isSafeInteger(week) || week < 0 || week > 16)) {
     throw new Error("Invalid 2026 CFB scoreboard week.");
   }
-  const url = week === null ? "/api/cfb/weekly-scoreboard" : `/api/cfb/weekly-scoreboard?week=${week}`;
-  const raw = await json<any>(request, url, signal);
+  const url = week === null ? "/api/cfb/weekly-scoreboard" : "/api/cfb/weekly-scoreboard?week=" + week;
+  const raw = await json<unknown>(request, url, signal);
   return normalizeCfbScoreboard(raw, week);
-}
-
-/** The Worker streams the ESPN body; parsing and validation happen in the browser. */
-async function loadCfbWeeklySummary(
-  game: CfbGameReference,
-  week: number,
-  request: Fetcher,
-  signal?: AbortSignal
-): Promise<Summary> {
-  if (!Number.isSafeInteger(game.id) || game.id <= 0 || !Number.isFinite(Date.parse(game.startDate))) {
-    throw new Error("CFB scoreboard game identity is invalid.");
-  }
-
-  const params = new URLSearchParams({
-    gameId: String(game.id),
-    week: String(week),
-    date: game.startDate,
-    completed: String(game.completed === true),
-  });
-  const summary = await json<Summary>(request, `/api/cfb/weekly-summary?${params.toString()}`, signal);
-  const expectedEspnWeek = week === 0 ? 1 : week;
-  const summaryWeek = Number(summary.header?.week);
-
-  if (
-    String(summary.header?.id) !== String(game.id) ||
-    summary.header?.season?.year !== 2026 ||
-    summary.header?.season?.type !== 2 ||
-    summaryWeek !== expectedEspnWeek
-  ) {
-    throw new Error("ESPN game does not match the requested 2026 week.");
-  }
-
-  const eventDateMs = Date.parse(game.startDate);
-  const weekZeroCutoff = Date.parse(CFB_2026_WEEK_ZERO_CUTOFF);
-  if (
-    (week === 0 && eventDateMs >= weekZeroCutoff) ||
-    (week === 1 && eventDateMs < weekZeroCutoff)
-  ) {
-    throw new Error("ESPN game date does not match the requested week.");
-  }
-
-  const competition = summary.header?.competitions?.[0];
-  const competitors = competition?.competitors;
-  if (
-    !competition ||
-    String(competition.id) !== String(game.id) ||
-    !Array.isArray(competitors) ||
-    competitors.length !== 2
-  ) {
-    throw new Error("ESPN game participants could not be verified.");
-  }
-
-  const ids = competitors.map((participant: any) => String(participant.team?.id ?? ""));
-  if (ids.some(id => !/^[1-9]\d*$/.test(id)) || new Set(ids).size !== 2) {
-    throw new Error("ESPN game team identities are invalid.");
-  }
-
-  const homeId = game.homeTeamId == null ? null : String(game.homeTeamId);
-  const awayId = game.awayTeamId == null ? null : String(game.awayTeamId);
-  const home = competitors.filter((participant: any) => participant.homeAway === "home");
-  const away = competitors.filter((participant: any) => participant.homeAway === "away");
-  if (
-    home.length !== 1 ||
-    away.length !== 1 ||
-    (homeId !== null && String(home[0].team?.id) !== homeId) ||
-    (awayId !== null && String(away[0].team?.id) !== awayId)
-  ) {
-    throw new Error("ESPN participants do not match the scoreboard teams.");
-  }
-
-  return summary;
 }
 
 function indexHistory(facts: PreviousHigh[]) {
   const index = new Map<string, PreviousHigh | null>();
   for (const fact of facts) {
-    const key = `${fact.game_id}:${fact.player_id}:${fact.category}`;
+    const key = String(fact.game_id) + ":" + String(fact.player_id) + ":" + fact.category;
     index.set(key, index.has(key) ? null : fact);
   }
   return index;
@@ -225,13 +352,13 @@ function playerStatsFromSummary(
       for (let index = 0; index < totals.length; index++) {
         const label = labels[index] ?? "";
         if (!["TOT", "SACKS", "TFL", "PD", "TD"].includes(label)) continue;
-        const numericValue = Number(String(totals[index]).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
-        if (!Number.isFinite(numericValue)) continue;
+        const numeric = numericValue(totals[index]);
+        if (numeric === null) continue;
         teamStats.push({
           team: teamName,
           category: "defensive",
           stat: label,
-          value: numericValue,
+          value: numeric,
           gameId: game.id,
           opponent,
         } as PlayerStat);
@@ -249,17 +376,14 @@ function playerStatsFromSummary(
         if (!player?.displayName) continue;
 
         const playerId = Number(player.id);
+        if (!Number.isSafeInteger(playerId) || playerId <= 0) continue;
         const stats = athlete.stats ?? [];
         for (let index = 0; index < stats.length; index++) {
           const label = labels[index];
           if (!supportedLabels.has(label)) continue;
 
-          const statValue = stats[index];
-          const directValue = typeof statValue === "number" ? statValue : Number(statValue);
-          const numericValue = Number.isFinite(directValue)
-            ? directValue
-            : Number(String(statValue).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
-          if (!Number.isFinite(numericValue)) continue;
+          const numeric = numericValue(stats[index]);
+          if (numeric === null) continue;
 
           const defensiveStat =
             categoryName === "interceptions"
@@ -274,12 +398,12 @@ function playerStatsFromSummary(
               ? "defensive"
               : categoryName,
             stat: defensiveStat,
-            value: numericValue,
+            value: numeric,
             gameId: game.id,
             opponent,
           } as PlayerStat;
 
-          const fact = history.get(`${game.id}:${playerId}:${stat.category}`);
+          const fact = history.get(String(game.id) + ":" + playerId + ":" + stat.category);
           if (
             fact &&
             completed &&
@@ -307,7 +431,7 @@ function playerStatsFromSummary(
   return [...output, ...teamStats];
 }
 
-/** Fetch one ESPN summary per game; browser-side parsing keeps the Worker under its CPU ceiling. */
+/** Fetch one CFBD weekly player-stat response; parsing and projection happen in the browser. */
 export async function fetchCfbWeeklyPlayerStats(
   games: CfbGameReference[],
   week: number,
@@ -319,17 +443,35 @@ export async function fetchCfbWeeklyPlayerStats(
   }
   if (!games.length) return [];
 
-  const parts = await mapWithConcurrency(games, 4, async game => {
-    const summaryPromise = loadCfbWeeklySummary(game, week, request, signal);
-    const historyPromise = json<PreviousHigh[]>(
-      request,
-      `/api/cfb/weekly-history?gameId=${encodeURIComponent(String(game.id))}`,
-      signal
-    ).catch(() => []);
-    const [summary, history] = await Promise.all([summaryPromise, historyPromise]);
-    return playerStatsFromSummary(game, summary, Array.isArray(history) ? history : []);
-  });
+  const gameIds = games.map(game => String(game.id));
+  if (gameIds.some(id => !/^[1-9]\d*$/.test(id)) || new Set(gameIds).size !== gameIds.length) {
+    throw new Error("CFB scoreboard game IDs are invalid or duplicated.");
+  }
 
+  const [rawGames, facts] = await Promise.all([
+    loadCfbdWeeklyPlayers(week, request, signal),
+    json<PreviousHigh[]>(
+      request,
+      "/api/cfb/weekly-history?gameIds=" + encodeURIComponent(gameIds.join(",")),
+      signal
+    ).catch(() => []),
+  ]);
+  const rawById = new Map<number, CfbdPlayerGame>();
+  for (const raw of rawGames) {
+    const id = Number(raw.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || rawById.has(id)) {
+      throw new Error("CFBD weekly player data contains an invalid or duplicate game ID.");
+    }
+    rawById.set(id, raw);
+  }
+
+  const parts = games.map(game => {
+    const raw = rawById.get(game.id) ?? null;
+    if (!raw && game.completed === true) {
+      throw new Error("CFBD weekly player data is missing completed game " + game.id + ".");
+    }
+    return playerStatsFromSummary(game, cfbdGameToSummary(raw, game, week), Array.isArray(facts) ? facts : []);
+  });
   return parts.flat();
 }
 
@@ -346,7 +488,7 @@ export function mergeCfbWeeklyTeams(week: number, parts: WeeklyTeams[]): WeeklyT
       throw new Error("CFB team observation does not match the selected week.");
     }
     for (const row of part.rows) {
-      const key = `${row.gameId}:${row.teamId}`;
+      const key = row.gameId + ":" + row.teamId;
       if (rows.has(key)) throw new Error("Duplicate CFB team/game observation.");
       rows.set(key, row);
     }
@@ -373,7 +515,7 @@ export function mergeCfbWeeklyTeams(week: number, parts: WeeklyTeams[]): WeeklyT
   };
 }
 
-/** Team weekly view uses the same one-game Worker requests; heavy parsing stays in the browser. */
+/** Team weekly view uses one CFBD player-stat response; heavy aggregation stays in the browser. */
 export async function fetchCfbWeeklyTeamStats(
   week: number | null,
   request: Fetcher = fetch,
@@ -383,50 +525,41 @@ export async function fetchCfbWeeklyTeamStats(
     throw new Error("Invalid 2026 CFB team week.");
   }
 
-  const schedule = await fetchCfbWeeklyScoreboard(week, request, signal);
-  const selectedWeek = week ?? schedule.week ?? null;
-  if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 1 || selectedWeek > 14) {
-    throw new Error("ESPN did not identify a valid CFB regular-season week.");
-  }
-
-  // Week 7 has an existing retained team snapshot; keep using it unchanged.
-  if (selectedWeek === 7) {
+  // Week 7 has an existing retained team snapshot; serve it as a static asset.
+  if (week === 7) {
     return {
       ...(await json<WeeklyTeams>(request, "/cfb-team-week7-2026.json", signal)),
       refreshable: false,
     };
   }
 
-  const games = schedule.games;
-  if (!games.length) {
-    return {
-      season: 2026, week: selectedWeek, games: 0, observedAt: new Date().toISOString(),
-      rows: [], excludedNonFbs: 0, unverifiedTeams: 0, excludedTeamIds: [], unverifiedTeamIds: [],
-      complete: false, pendingTeams: [], completedTeams: [], refreshable: false,
-    };
+  const schedule = await fetchCfbWeeklyScoreboard(week, request, signal);
+  const selectedWeek = week ?? schedule.week ?? null;
+  if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 1 || selectedWeek > 14) {
+    throw new Error("CFBD did not identify a valid CFB regular-season week.");
   }
 
-  const parts = await mapWithConcurrency(games, 4, async game => {
-    const summary = await loadCfbWeeklySummary(game, selectedWeek, request, signal);
-    const competition = summary.header?.competitions?.[0];
-    const summaryWeek = Number(summary.header?.week);
-    const event = {
-      id: String(game.id),
-      date: game.startDate,
-      season: { year: 2026, type: 2 },
-      week: { number: summaryWeek },
-      competitions: [competition],
-    };
-    const board = {
-      season: { year: 2026, type: 2 },
-      week: { number: selectedWeek },
-      events: [event],
-    };
-    return projectCfbWeeklyTeams(board, [summary], selectedWeek);
+  const rawGames = await loadCfbdWeeklyPlayers(selectedWeek, request, signal);
+  const rawById = new Map<number, CfbdPlayerGame>();
+  for (const raw of rawGames) {
+    const id = Number(raw.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || rawById.has(id)) {
+      throw new Error("CFBD weekly player data contains an invalid or duplicate game ID.");
+    }
+    rawById.set(id, raw);
+  }
+
+  const parts = await mapWithConcurrency(schedule.games, 4, async game => {
+    const raw = rawById.get(game.id) ?? null;
+    if (!raw && game.completed === true) {
+      throw new Error("CFBD weekly player data is missing completed game " + game.id + ".");
+    }
+    const summary = cfbdGameToSummary(raw, game, selectedWeek);
+    return projectCfbWeeklyTeams(boardForGame(game, selectedWeek, summary), [summary], selectedWeek);
   });
 
   return {
     ...mergeCfbWeeklyTeams(selectedWeek, parts),
-    refreshable: games.some(game => game.completed !== true),
+    refreshable: schedule.games.some(game => game.completed !== true),
   };
 }
