@@ -126,7 +126,7 @@ test('actual one-game route preserves history eligibility through transitions an
     const a = await actual(request);
     const b = await reference(new Request(`https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyGameIds}`));
     assert.equal(a.status, 200); assert.equal(b.status, 200);
-    const body = await a.text(); assert.equal(body, await b.text(), 'one-game JSON matches the legacy full-week result');
+    const body = await a.text(); assert.equal(body, await b.text(), 'indexed history matches the frozen scan for the selected team');
     assert.equal(calls - before, 2, 'each one-team shard fetches exactly one game summary');
     return JSON.parse(body);
   }
@@ -159,6 +159,6 @@ test('actual one-game route preserves history eligibility through transitions an
   assert.ok(rows.filter(r => r.playerId).every(r => !r.playingNow && !r.seasonHigh));
   facts = []; await check();
   summaryMissing = true;
-  const missing = await actual(new Request('https://local.invalid/api/player-stats?gameId=2&week=2&date=2026-09-12T18%3A00%3A00Z'));
+  const missing = await actual(new Request('https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z'));
   assert.equal(missing.status, 404, 'a malformed ESPN summary is rejected before stats are returned');
 });
