@@ -63,10 +63,31 @@ async function mapWithConcurrency<T, R>(
   return output;
 }
 
+const RETRYABLE_UPSTREAM_STATUSES = new Set([403, 408, 425, 429, 500, 502, 503, 504]);
+
 async function json<T>(request: Fetcher, url: string, signal?: AbortSignal): Promise<T> {
-  const response = await request(url, { cache: "no-store", signal });
-  if (!response.ok) throw new Error(`CFB weekly request failed (${response.status}).`);
-  return response.json() as Promise<T>;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await request(url, { cache: "no-store", signal });
+    if (response.ok) return response.json() as Promise<T>;
+    if (!RETRYABLE_UPSTREAM_STATUSES.has(response.status) || attempt === 2) {
+      throw new Error(`CFB weekly request failed (${response.status}).`);
+    }
+    await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
+  }
+  throw new Error("CFB weekly request failed after retries.");
+}
+
+export async function fetchCfbWeeklyScoreboard(
+  week: number | null,
+  request: Fetcher = fetch,
+  signal?: AbortSignal
+) {
+  if (week !== null && (!Number.isSafeInteger(week) || week < 0 || week > 14)) {
+    throw new Error("Invalid 2026 CFB scoreboard week.");
+  }
+  const url = week === null ? "/api/cfb/weekly-scoreboard" : `/api/cfb/weekly-scoreboard?week=${week}`;
+  const raw = await json<any>(request, url, signal);
+  return normalizeCfbScoreboard(raw, week);
 }
 
 /** The Worker streams the ESPN body; parsing and validation happen in the browser. */
@@ -362,9 +383,7 @@ export async function fetchCfbWeeklyTeamStats(
     throw new Error("Invalid 2026 CFB team week.");
   }
 
-  const scheduleUrl = week === null ? "/api/cfb/weekly-scoreboard" : `/api/cfb/weekly-scoreboard?week=${week}`;
-  const rawSchedule = await json<any>(request, scheduleUrl, signal);
-  const schedule = normalizeCfbScoreboard(rawSchedule, week);
+  const schedule = await fetchCfbWeeklyScoreboard(week, request, signal);
   const selectedWeek = week ?? schedule.week ?? null;
   if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 1 || selectedWeek > 14) {
     throw new Error("ESPN did not identify a valid CFB regular-season week.");
