@@ -70,7 +70,7 @@ test('retained Week 8 base survives restart and accepts the next missing week wi
  const week12=structuredClone(live8);week12.period.week=12;week12.lines=week12.lines.filter(l=>l.id===id);week12.events[0].id='999999999';week12.events[0].week.number=12;
  week12.lines[0].games[0]={...week12.lines[0].games[0],gameId:'espn:cfb:game:999999999',week:12};
  const combined=season.withCfbSeasonLive(restarted,m,week12).lines.find(l=>l.id===id);assert.equal(combined.metrics.rushing_yards.value,baseline.metrics.rushing_yards.value+20);assert.equal(combined.playingNow,true);
- assert.equal(season.withCfbSeasonLive(restarted,m,week9).lines.find(l=>l.id===id).metrics.rushing_yards.value,639);
+ assert.equal(season.withCfbSeasonLive(restarted,m,week12).lines.find(l=>l.id===id).metrics.rushing_yards.value,combined.metrics.rushing_yards.value,'repeated next-week observation must not duplicate the contribution');
 });
 test('bounded fresh provider observation replays through actual Week and Season response paths',{skip:!process.env.AAW_CFB_OBSERVATION_FILE},async()=>{
  const fresh=JSON.parse(await readFile(process.env.AAW_CFB_OBSERVATION_FILE,'utf8'));
@@ -102,7 +102,7 @@ test('production-gated CFB Week/Season keep the real final contribution after sc
   let handler=route.createCfbStatsV2Route();const get=async seasonMode=>{const r=await handler(new Request('http://local/?category=Rush'+(seasonMode?'&mode=season':'')));assert.equal(r.status,200);return r.json();};
   const beforeWeek=await get(false),beforeSeason=await get(true);assert.equal(row(beforeWeek,id,'rushing_yards'),20);assert.equal(row(beforeSeason,id,'rushing_yards'),retainedBase);assert.ok(beforeWeek.lines.find(l=>l.id===id).playingNow);assert.ok(beforeSeason.lines.find(l=>l.id===id).playingNow);
   supplied=final;const after=await get(true);assert.equal(row(after,id,'rushing_yards'),retainedBase);assert.equal(after.lines.find(l=>l.id===id).playingNow,false);
-  const rank=body=>1+body.lines.filter(l=>l.values[body.columns.indexOf('rushing_yards')]!==null&&l.values[body.columns.indexOf('rushing_yards')]>row(body,id,'rushing_yards')).length;assert.notEqual(rank(beforeSeason),rank(after));
+  const rank=body=>1+body.lines.filter(l=>l.values[body.columns.indexOf('rushing_yards')]!==null&&l.values[body.columns.indexOf('rushing_yards')]>row(body,id,'rushing_yards')).length;assert.equal(rank(beforeSeason),rank(after),'the already-retained final game must not be counted twice');
   omitted=true;handler=route.createCfbStatsV2Route();const week=await get(false),seasonBody=await get(true);assert.equal(row(week,id,'rushing_yards'),178);assert.equal(row(seasonBody,id,'rushing_yards'),retainedBase);assert.equal(rank(seasonBody),rank(after));assert.equal(seasonBody.lines.find(l=>l.id===id).playingNow,false);assert.ok(summaryRequests>0);
   assert.equal(row(await get(true),id,'rushing_yards'),retainedBase);
   supplied=structuredClone(final);supplied.summary.boxscore.players.find(b=>b.team.id==='166').statistics.find(g=>g.name==='rushing').athletes.find(a=>a.athlete.id==='5220253').stats[1]='177';
