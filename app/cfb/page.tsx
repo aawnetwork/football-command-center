@@ -494,11 +494,11 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
       }
     }
     void refreshTeams();
-    const timer = teamWeek === null ? window.setInterval(refreshTeams, 30_000) : undefined;
+    const timer = teamWeek === null ? setInterval(refreshTeams, 30_000) : undefined;
     return () => {
       cancelled = true;
       controller.abort();
-      if (timer !== undefined) window.clearInterval(timer);
+      if (timer !== undefined) clearInterval(timer);
     };
   }, [teamWeekly, teamWeek]);
 
