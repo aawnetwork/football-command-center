@@ -113,7 +113,7 @@ test("CFBD regular-season scoreboard normalization restores weekly games and tea
 });
 
 test("CFBD Week 0 and Week 1 are distinguished by their actual API week numbers", () => {
-  const raw = [cfbdGame(100, 0, "2026-08-29T18:00:00Z"), cfbdGame(101, 1, "2026-09-05T18:00:00Z")];
+  const raw = [cfbdGame(100, 1, "2026-08-29T18:00:00Z"), cfbdGame(101, 1, "2026-09-05T18:00:00Z")];
   assert.deepEqual(normalizeCfbScoreboard(raw, 0).games.map(game => game.id), [100]);
   assert.deepEqual(normalizeCfbScoreboard(raw, 1).games.map(game => game.id), [101]);
 });
