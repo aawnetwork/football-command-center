@@ -15,16 +15,15 @@ const ESPN_SUMMARY_URL =
 
 const sharePlayerStats = createCfbPlayerStatsFlights();
 
-// Share the read-only history lookup across concurrent game shards for one week.
+// Cache only the current game's read-only history rows; loading an entire week's records exceeded the Worker CPU budget.
 const cfbWeeklyHistoryCache = new Map<string, { expiresAt: number; promise: Promise<Awaited<ReturnType<typeof loadCfbPreviousHighs>>> }>();
-function loadCfbWeeklyHistory(gameIds: string[]) {
-  const normalized = [...new Set(gameIds)].sort();
-  if (!normalized.length || normalized.length > 200 || normalized.some(id => !/^\d+$/.test(id))) return Promise.resolve([]);
-  const key = normalized.join(",");
+function loadCfbWeeklyHistory(gameId: string) {
+  if (!/^[1-9]\d*$/.test(gameId)) return Promise.resolve([]);
+  const key = gameId;
   const now = Date.now();
   const cached = cfbWeeklyHistoryCache.get(key);
   if (cached && cached.expiresAt > now) return cached.promise;
-  const promise = loadCfbPreviousHighs(normalized);
+  const promise = loadCfbPreviousHighs([gameId]);
   const entry = { expiresAt: now + 300_000, promise };
   cfbWeeklyHistoryCache.set(key, entry);
   void promise.then(records => {
@@ -144,7 +143,7 @@ async function loadPlayerStats(request: Request) {
     }
 
     const playerStats: any[] = [];
-    const historyPromise=teamView ? Promise.resolve([]) : gameId !== null ? loadCfbWeeklyHistory(historyGameIds) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id)));
+    const historyPromise=teamView ? Promise.resolve([]) : gameId !== null ? loadCfbWeeklyHistory(gameId) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id)));
     const completion=new Map<number,boolean>();
     const playerTeams=new Map<string,string>();
     const teamStats: any[] = [];
