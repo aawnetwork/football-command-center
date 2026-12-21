@@ -42,7 +42,7 @@ export async function fetchCfbWeeklyPlayerStats(
     }
     const teamIds = [game.homeTeamId, game.awayTeamId]
       .map(value => value === null || value === undefined ? "" : String(value))
-      .filter(value => /^[1-9]\\d*$/.test(value));
+      .filter(value => /^[1-9]\d*$/.test(value));
     if (teamIds.length !== 2 || teamIds[0] === teamIds[1]) {
       throw new Error("CFB scoreboard game is missing two verified team IDs.");
     }
