@@ -2,14 +2,21 @@ name: CFB retention regression checks
 on:
   workflow_dispatch:
   push:
-    branches: [fix/cfb-2026-week-selector-20261220]
+    branches: [fix/cfb-2026-week-selector-20261220, fix/cfb-weekly-cpu-safe-20261221]
     paths:
       - 'app/api/player-stats/route.ts'
       - 'app/api/scoreboard/route.ts'
       - 'app/cfb/page.tsx'
-      - 'app/lib/cfb-week-options.ts'
+      - 'app/lib/cfb-weekly-team-stats.ts'
+      - 'app/lib/cfb-weekly-fetch.ts'
+      - 'app/features/stats/team-stats-load.ts'
+      - 'app/features/stats/TeamStats.tsx'
       - 'tests/cfb-week-options.test.mjs'
       - 'tests/cfb-weekly-data-selection.test.mjs'
+      - 'tests/cfb-weekly-fetch.test.mjs'
+      - 'tests/cfb-weekly-single-game.test.mjs'
+      - 'tests/cfb-weekly-team-stats.test.mjs'
+      - 'tests/team-stats-interface.test.mjs'
       - 'tests/cfb-espn-weekly-source.test.mjs'
       - '.github/workflows/cfb-season-retention.yml'
 permissions:
@@ -32,6 +39,6 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       # Read-only local fixtures and live ESPN source checks; no account data is changed.
-      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs tests/cfb-week-options.test.mjs tests/cfb-weekly-data-selection.test.mjs tests/cfb-espn-weekly-source.test.mjs
+      - run: node --test tests/cfb-season*.test.mjs tests/cfb-stats-v2.test.mjs tests/cfb-week-options.test.mjs tests/cfb-weekly-data-selection.test.mjs tests/cfb-weekly-fetch.test.mjs tests/cfb-weekly-single-game.test.mjs tests/cfb-weekly-team-stats.test.mjs tests/team-stats-interface.test.mjs tests/cfb-espn-weekly-source.test.mjs
       - run: node_modules/.bin/next typegen
       - run: node_modules/.bin/tsc --noEmit
