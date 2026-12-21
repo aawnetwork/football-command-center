@@ -19,19 +19,23 @@ test("weekly player stats use bounded one-game requests and preserve every retur
     maximum = Math.max(maximum, active);
     await new Promise(resolve => setTimeout(resolve, 3));
     active--;
-    const gameId = Number(new URL(String(url), "https://hub.test").searchParams.get("gameId"));
-    return Response.json([{ gameId, playerId: gameId, value: gameId * 10 }]);
+    const params = new URL(String(url), "https://hub.test").searchParams;
+    const gameId = Number(params.get("gameId"));
+    const teamId = Number(params.get("teamId"));
+    return Response.json([{ gameId, teamId, playerId: gameId * 10 + teamId, value: gameId * 10 }]);
   };
   const games = Array.from({ length: 11 }, (_, index) => ({
     id: 100 + index,
     startDate: `2026-10-${String(index + 1).padStart(2, "0")}T18:00:00Z`,
+    homeTeamId: 194, awayTeamId: 130,
   }));
   const rows = await fetchCfbWeeklyPlayerStats(games, 5, request);
-  assert.equal(calls.length, games.length);
+  assert.equal(calls.length, games.length * 2);
   assert.ok(maximum > 1 && maximum <= 4, `observed concurrency ${maximum}`);
-  assert.ok(calls.every(url => url.includes("gameId=") && url.includes("week=5") && url.includes("date=")));
+  assert.ok(calls.every(url => url.includes("gameId=") && url.includes("teamId=") && url.includes("week=5") && url.includes("date=")));
   assert.ok(calls.every(url => new URL(url, "https://hub.test").searchParams.get("historyGameIds") === games.map(game => game.id).join(",")));
-  assert.deepEqual(rows.map(row => row.gameId), games.map(game => game.id));
+  assert.equal(rows.length, games.length * 2);
+  for (const game of games) assert.deepEqual(rows.filter(row => row.gameId === game.id).map(row => row.teamId).sort(), [130, 194]);
 });
 
 test("weekly team requests merge per-game rows and deduplicate coverage identities", async () => {
@@ -85,7 +89,8 @@ test("invalid team weeks and failed game shards fail closed rather than returnin
   await assert.rejects(fetchCfbWeeklyTeamStats(0, request), /Invalid/);
   assert.equal(calls, 0);
   await assert.rejects(fetchCfbWeeklyPlayerStats([{ id: 1, startDate: "2026-09-01T00:00:00Z" }], 15, request), /Invalid/);
-  await assert.rejects(fetchCfbWeeklyPlayerStats([{ id: 1, startDate: "bad" }], 2, request), /invalid/);
+  await assert.rejects(fetchCfbWeeklyPlayerStats([{ id: 1, startDate: "2026-09-01T00:00:00Z" }], 2, request), /team IDs/);
+  await assert.rejects(fetchCfbWeeklyPlayerStats([{ id: 1, startDate: "bad", homeTeamId: 194, awayTeamId: 130 }], 2, request), /invalid/);
   assert.equal(calls, 0);
 });
 
