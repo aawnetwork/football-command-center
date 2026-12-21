@@ -108,14 +108,19 @@ test('FBS teams retain opponent allowances against FCS teams; unfinished games d
 });
 
 test('one-game team endpoint returns one validated FBS game without a scoreboard fan-out or history read',async()=>{
- const f=fixture();let calls=0;const original=globalThis.fetch;
+ const f=fixture();
+ let calls=0;
+ let routeError="";
+ const originalFetch=globalThis.fetch;
+ const originalError=console.error;
  const source=(await readFile(new URL('../app/api/player-stats/route.ts',import.meta.url),'utf8'))
   .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
-  .replace('import { NextResponse } from "next/server";','const fetch=(...args)=>globalThis.fetch(...args); const NextResponse={json:Response.json};')
+  .replace('import { NextResponse } from "next/server";','const fetch=(...args)=>globalThis.fetch(...args); const NextResponse={json:(body,init)=>new Response(JSON.stringify(body),init)};')
   .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";','const createCfbPlayerStatsFlights=()=>((_request,load)=>load());')
   .replace('import { isTeamPlaying } from "../../lib/gameday-status";','')
-  .replace('await import("../../lib/cfb-weekly-team-stats")',`await import(${JSON.stringify(helperUrl)})`);
- globalThis.fetch=async input=>{calls++;assert.match(String(input),/summary\\?event=101$/);return Response.json(f.summary);};console.error=(...args)=>{routeError=args.map(String).join(" ");};
+  .replace('await import("../../lib/cfb-weekly-team-stats")','await import(' + JSON.stringify(helperUrl) + ')');
+ globalThis.fetch=async input=>{calls++;assert.match(String(input),/summary\?event=101$/);return Response.json(f.summary);};
+ console.error=(...args)=>{routeError=args.map(String).join(" ");};
  try{
   const {GET}=await import(compile(source));
   const response=await GET(new Request('http://fixture/?view=teams&gameId=101&week=7&date=2026-10-17T18%3A00%3A00Z'));
@@ -123,5 +128,8 @@ test('one-game team endpoint returns one validated FBS game without a scoreboard
   const data=await response.json();
   assert.equal(data.week,7);assert.equal(data.games,1);assert.equal(data.rows.length,2);
   assert.equal(calls,1);
- }finally{globalThis.fetch=original;console.error=originalError;}
+ }finally{
+  globalThis.fetch=originalFetch;
+  console.error=originalError;
+ }
 });
