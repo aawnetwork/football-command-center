@@ -25,7 +25,7 @@ export function normalizeCfbScoreboard(
   const selection = contextSelection(selectionParams, "CFB");
   const sourceCheckedAt = new Date().toISOString();
 
-  const games = (Array.isArray(data?.events) ? data.events : []).map((event: any) => {
+  const games: Game[] = (Array.isArray(data?.events) ? data.events : []).map((event: any) => {
     const competition = event.competitions?.[0];
     const home = competition?.competitors?.find((team: any) => team.homeAway === "home");
     const away = competition?.competitors?.find((team: any) => team.homeAway === "away");
