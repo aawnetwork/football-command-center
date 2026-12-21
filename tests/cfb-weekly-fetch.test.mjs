@@ -137,6 +137,25 @@ test("weekly scoreboard fetches one CFBD regular-season schedule response", asyn
   assert.equal(calls, 1);
 });
 
+test("Week 0 team statistics retain AAW Week 0 while using the shared CFBD opening-week feeds", async () => {
+  const game = { ...cfbdScheduleGame(250, 0), startDate: "2026-08-29T18:00:00Z" };
+  const calls = [];
+  const request = async url => {
+    const value = String(url); calls.push(value);
+    if (value === "/api/cfb/weekly-scoreboard?week=0") return Response.json([game]);
+    if (value === "/api/cfb/weekly-players?week=0") return Response.json([cfbdPlayerGame(250)]);
+    if (value === "/api/cfb/weekly-teams?week=0") return Response.json([cfbdTeamGame(250)]);
+    throw new Error("Unexpected route: " + value);
+  };
+  const result = await fetchCfbWeeklyTeamStats(0, request);
+  assert.equal(result.week, 0);
+  assert.equal(result.games, 1);
+  assert.deepEqual(calls, [
+    "/api/cfb/weekly-scoreboard?week=0",
+    "/api/cfb/weekly-players?week=0",
+    "/api/cfb/weekly-teams?week=0"
+  ]);
+});
 test("weekly player stats use one CFBD feed and one batched history lookup", async () => {
   const calls = [];
   const games = Array.from({ length: 11 }, (_, index) => scheduleGame(100 + index));
