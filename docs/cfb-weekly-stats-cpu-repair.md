@@ -1,26 +1,21 @@
 # CFB weekly statistics CPU repair
 
-## Why the weekly route is sharded
+## Root cause
 
-Cloudflare Workers Free has a 10 ms CPU budget per request. The former weekly player-stat route fetched and parsed every ESPN game summary in one invocation; a production request exceeded the budget and the Hub returned incomplete weekly data.
+Cloudflare Workers Free has a 10 ms CPU budget per request. The previous CFB weekly implementation parsed ESPN scoreboard and game-summary JSON and transformed large player/team box scores inside the Next.js Worker. Production requests could exceed the budget, leaving the Hub without the selected weekly data.
 
-The weekly client now makes one request per ESPN game/team pair. Each Worker invocation validates the selected 2026 regular-season week, game ID, team ID and event date, fetches one ESPN summary, and processes only that team's player rows. The browser aggregates those responses in batches of four concurrent team/game shards.
+## Data path
 
-Legacy multi-game weekly requests are rejected before summary fan-out so an old caller cannot recreate the CPU spike.
+- `/api/cfb/weekly-scoreboard` streams the raw ESPN scoreboard response. The browser parses it and applies the existing CFB game-context validation, week-zero/week-one date split, team identities, logos, records, live status and possession mapping.
+- `/api/cfb/weekly-summary` streams one raw ESPN game summary per game. The browser validates the season, week, event identity, kickoff date and both participating teams, then extracts player and team statistics.
+- `/api/cfb/weekly-history` returns only the read-only history facts for one game. The server retains the Supabase read key and caches the bounded result; the browser applies the existing season-high eligibility rules.
+- Player and team statistics are aggregated in the browser. The Worker no longer parses the large ESPN JSON documents or loops through their player arrays.
+- The browser limits weekly work to four concurrent game summaries. Each game is fetched once for both teams, rather than once per team.
+- Week 7 continues to use its retained team snapshot unchanged.
+- Legacy `/api/player-stats` behavior remains available for existing callers; the CFB weekly archive no longer depends on its CPU-heavy ESPN parsing path.
 
-## History and team data
+## Release validation
 
-The two team shards for a game share only that game's read-only Supabase history rows. A warm Worker isolate caches the indexed result by game ID, so the second team shard and retries do not repeat the RPC or rebuild the index. This avoids loading and indexing every game's history rows in a week inside a single 10 ms Worker invocation.
+The Wrangler configuration explicitly sets `limits.cpu_ms: 10` so the isolated preview uses the production CPU ceiling. The preview smoke test checks each regular-season week from 2 through 14, including the streamed scoreboard, one ESPN game summary, and the per-game history response.
 
-Team statistics use the same one-game request pattern. The browser merges per-game observations by game/team identity, retaining FBS membership exclusions and unverified-team information. The existing Week 7 team snapshot remains available.
-
-## Refresh behaviour
-
-- Historical weeks are loaded on selection and are not polled.
-- Current Week refreshes only while scheduled or live games remain.
-- Once all current-week games are complete, the scoreboard and team-stat refresh loops stop.
-- Week 0 and Week 1 retain their date-based ESPN week mapping and separation.
-
-## Release boundary
-
-This repair is reviewed through a draft pull request and an isolated Cloudflare preview. It does not change production routes, traffic, secrets or deployment approval barriers. Production release remains owner-controlled.
+Production routes, traffic, secrets, data and owner approval barriers remain unchanged. Production release remains owner-controlled.
