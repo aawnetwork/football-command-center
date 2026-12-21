@@ -30,6 +30,7 @@ test("weekly player stats use bounded one-game requests and preserve every retur
   assert.equal(calls.length, games.length);
   assert.ok(maximum > 1 && maximum <= 4, `observed concurrency ${maximum}`);
   assert.ok(calls.every(url => url.includes("gameId=") && url.includes("week=5") && url.includes("date=")));
+  assert.ok(calls.every(url => new URL(url, "https://hub.test").searchParams.get("historyGameIds") === games.map(game => game.id).join(",")));
   assert.deepEqual(rows.map(row => row.gameId), games.map(game => game.id));
 });
 
