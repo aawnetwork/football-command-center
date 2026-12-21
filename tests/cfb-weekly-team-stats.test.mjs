@@ -72,7 +72,7 @@ test('additive team API uses existing retrieval, exact team view isolation and n
  const f=fixture();let calls=0;const original=globalThis.fetch;
  const source=(await readFile(new URL('../app/api/player-stats/route.ts',import.meta.url),'utf8'))
   .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
-  .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};')
+  .replace('import { NextResponse } from "next/server";','const fetch=(...args)=>globalThis.fetch(...args); const NextResponse={json:Response.json};')
   .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";','const createCfbPlayerStatsFlights=()=>((_request,load)=>load());')
   .replace('import { isTeamPlaying } from "../../lib/gameday-status";','')
   .replace('await import("../../lib/cfb-weekly-team-stats")',`await import(${JSON.stringify(helperUrl)})`);
