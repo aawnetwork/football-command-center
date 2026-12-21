@@ -54,6 +54,26 @@ function cfbdTeam(name, side, players) {
   };
 }
 
+function cfbdTeamBox(id) {
+  return {
+    id,
+    teams: [
+      { teamId: 194, team: "Home", homeAway: "home", points: 20, stats: [
+        { category: "totalYards", stat: "200" },
+        { category: "netPassingYards", stat: "123" },
+        { category: "rushingYards", stat: "77" },
+        { category: "turnovers", stat: "0" },
+      ] },
+      { teamId: 130, team: "Away", homeAway: "away", points: 10, stats: [
+        { category: "totalYards", stat: "149" },
+        { category: "netPassingYards", stat: "99" },
+        { category: "rushingYards", stat: "50" },
+        { category: "turnovers", stat: "0" },
+      ] },
+    ],
+  };
+}
+
 test("CFBD weekly player data projects complete per-game team boxscore values", async () => {
   const schedule = [{
     id: 401,
@@ -76,10 +96,12 @@ test("CFBD weekly player data projects complete per-game team boxscore values", 
       cfbdTeam("Away", "away"),
     ],
   }];
+  const teamStats = [cfbdTeamBox(401)];
   const request = async url => {
     const path = String(url);
     if (path === "/api/cfb/weekly-scoreboard?week=3") return Response.json(schedule);
     if (path === "/api/cfb/weekly-players?week=3") return Response.json(players);
+    if (path === "/api/cfb/weekly-teams?week=3") return Response.json(teamStats);
     throw new Error("Unexpected request: " + path);
   };
 
