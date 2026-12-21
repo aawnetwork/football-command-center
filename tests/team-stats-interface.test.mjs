@@ -63,8 +63,13 @@ test('NCAA Season joins exact identities across columns, retains independent cut
  assert.equal(cfbSeasonData(records.map(r=>({...r,sourceUpdated:'unknown'})),columns).rows[0].values['total-offense'],null);
 });
 test('request selection is bounded, Current Week stays automatic and malformed periods fail safely',async()=>{
- for(const [league,mode,week,match] of [['NFL','weekly','','/api/nfl/team-stats?mode=weekly'],['NFL','season','7','/api/nfl/team-stats?mode=season'],['CFB','weekly','','/api/player-stats?view=teams']]){
-  const calls=[];await loadTeamStats(league,mode,week,'Offense',async url=>{calls.push(url);return Response.json(league==='CFB'?weekData():mode==='weekly'?weeklyNfl():{season:2026,mode:'season',week:null,stats:[]});});assert.deepEqual(calls,[match]);
+ for(const [league,mode,week,match] of [['NFL','weekly','','/api/nfl/team-stats?mode=weekly'],['NFL','season','7','/api/nfl/team-stats?mode=season'],['CFB','weekly','','/api/player-stats?view=teams&week=7']]){
+  const calls=[];await loadTeamStats(league,mode,week,'Offense',async url=>{
+   calls.push(url);
+   if(league==='CFB'&&url==='/api/scoreboard')return Response.json({week:7,games:[]});
+   return Response.json(league==='CFB'?weekData():mode==='weekly'?weeklyNfl():{season:2026,mode:'season',week:null,stats:[]});
+  });
+  assert.deepEqual(calls,league==='CFB'?['/api/scoreboard',match]:[match]);
  }
  await assert.rejects(loadTeamStats('NFL','weekly','3','Offense',async()=>Response.json(weeklyNfl())),/period/);assert.throws(()=>cfbWeeklyData({...weekData(),season:2025},'',teamColumns('CFB','weekly','Offense')),/period/);
 });
