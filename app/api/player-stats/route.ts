@@ -16,14 +16,14 @@ const ESPN_SUMMARY_URL =
 const sharePlayerStats = createCfbPlayerStatsFlights();
 
 // Cache only the current game's read-only history rows; loading an entire week's records exceeded the Worker CPU budget.
-const cfbWeeklyHistoryCache = new Map<string, { expiresAt: number; promise: Promise<Awaited<ReturnType<typeof loadCfbPreviousHighs>>> }>();
+const cfbWeeklyHistoryCache = new Map<string, { expiresAt: number; promise: Promise<ReturnType<typeof indexCfbHistory>> }>();
 function loadCfbWeeklyHistory(gameId: string) {
   if (!/^[1-9]\d*$/.test(gameId)) return Promise.resolve([]);
   const key = gameId;
   const now = Date.now();
   const cached = cfbWeeklyHistoryCache.get(key);
   if (cached && cached.expiresAt > now) return cached.promise;
-  const promise = loadCfbPreviousHighs([gameId]);
+  const promise = loadCfbPreviousHighs([gameId]).then(indexCfbHistory);
   const entry = { expiresAt: now + 300_000, promise };
   cfbWeeklyHistoryCache.set(key, entry);
   void promise.then(records => {
@@ -149,7 +149,7 @@ async function loadPlayerStats(request: Request) {
     }
 
     const playerStats: any[] = [];
-    const historyPromise=teamView ? Promise.resolve([]) : gameId !== null ? loadCfbWeeklyHistory(gameId) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id)));
+    const historyPromise=teamView ? Promise.resolve(indexCfbHistory([])) : gameId !== null ? loadCfbWeeklyHistory(gameId) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id))).then(indexCfbHistory);
     const completion=new Map<number,boolean>();
     const playerTeams=new Map<string,string>();
     const teamStats: any[] = [];
@@ -297,6 +297,8 @@ if (defensiveStats?.totals) {
           const athletes =
             category.athletes ?? [];
 
+          const supportedLabels = PLAYER_SUPPORTED_LABELS[categoryName] ?? new Set<string>();
+          if (supportedLabels.size === 0) continue;
           for (const athlete of athletes) {
             const player =
               athlete.athlete;
@@ -305,6 +307,8 @@ if (defensiveStats?.totals) {
               continue;
             }
 
+            const playerId = Number(player.id);
+            playerTeams.set(`${playerId}:${gameId}`,String(teamBox.team?.id??''));
             const stats =
               athlete.stats ?? [];
 
@@ -321,25 +325,12 @@ if (defensiveStats?.totals) {
               const label =
                 labels[index];
 
-              const supportedLabels =
-                categoryName === "defensive"
-                  ? ["TOT", "SACKS", "TFL", "PD", "TD", "INT", "FF", "FR"]
-                  : categoryName === "interceptions"
-                    ? ["INT", "TD"]
-                    : categoryName === "fumbles"
-                      ? ["REC"]
-                  : ["YDS", "TD", "INT"];
-
-              if (!supportedLabels.includes(label)) {
+              if (!supportedLabels.has(label)) {
                 continue;
               }
 
-              const numericValue =
-                Number(
-                  String(statValue)
-                    .replace(/,/g, "")
-                    .replace(/[^0-9.-]/g, "")
-                );
+              const directValue = typeof statValue === "number" ? statValue : Number(statValue);
+              const numericValue = Number.isFinite(directValue) ? directValue : Number(String(statValue).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
 
               if (
                 !Number.isFinite(
@@ -358,11 +349,8 @@ if (defensiveStats?.totals) {
                     ? "FR"
                     : label;
 
-              playerTeams.set(`${player.id}:${gameId}`,String(teamBox.team?.id??''));
               playerStats.push({
-                playerId: Number(
-                  player.id
-                ),
+                playerId,
                 player:
                   player.displayName,
                 team: teamName,
@@ -384,7 +372,7 @@ if (defensiveStats?.totals) {
       }
     }
 
-    const history=indexCfbHistory(await historyPromise);
+    const history=await historyPromise;
     for(const stat of playerStats)if(seasonHighEligible(stat,history,completion.get(stat.gameId)===true,playerTeams.get(`${stat.playerId}:${stat.gameId}`)??''))stat.seasonHigh=true;
     const cacheHeaders = gameId !== null && completion.get(Number(gameId)) === true
       ? { "Cache-Control": "public, max-age=60, s-maxage=300" }
