@@ -83,7 +83,7 @@ for (let week = 0; week <= 14; week += 1) {
     teamStatIds.add(id);
     for (const team of game.teams) {
       if (
-        !/^[1-9]\\d*$/.test(String(team.teamId ?? "")) ||
+        !/^[1-9]\d*$/.test(String(team.teamId ?? "")) ||
         !["home", "away"].includes(team.homeAway) ||
         !Array.isArray(team.stats)
       ) {
