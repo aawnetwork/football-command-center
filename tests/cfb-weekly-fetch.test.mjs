@@ -209,6 +209,18 @@ test("weekly team view uses one CFBD schedule and one weekly player-stat feed", 
   assert.equal(result.week, 3);
 });
 
+test("postseason Team Stats retain the existing ESPN team-view route", async () => {
+  const calls = [];
+  const postseason = { season: 2026, week: 15, games: 2, observedAt: "2026-12-20T00:00:00Z", rows: [], excludedNonFbs: 0, unverifiedTeams: 0, complete: false };
+  const request = async url => {
+    calls.push(String(url));
+    assert.equal(String(url), "/api/player-stats?view=teams&week=15");
+    return Response.json(postseason);
+  };
+  const result = await fetchCfbWeeklyTeamStats(15, request);
+  assert.deepEqual(calls, ["/api/player-stats?view=teams&week=15"]);
+  assert.equal(result.week, 15);
+});
 test("Week 7 uses its retained static team snapshot without upstream requests", async () => {
   const calls = [];
   const snapshot = { season: 2026, week: 7, games: 55, rows: [], complete: false, snapshot: true };

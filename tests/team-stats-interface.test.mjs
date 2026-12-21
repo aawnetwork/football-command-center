@@ -53,7 +53,7 @@ test('CFB uses exact FBS membership, reports missing values, and keeps tackles s
 test('CFB Week 0 is a valid regular-season Team Stats period and remains selectable',()=>{
  const columns=[...teamColumns('CFB','weekly','Offense'),...teamColumns('CFB','weekly','Defense')];
  const data=cfbWeeklyData(weekData(0),'0',columns);
- assert.equal(data.week,0);assert.deepEqual(data.availableWeeks,Array.from({length:15},(_,i)=>i));
+ assert.equal(data.week,0);assert.deepEqual(data.availableWeeks,Array.from({length:17},(_,i)=>i));
  assert.equal(data.rows.length,2);assert.throws(()=>cfbWeeklyData(weekData(1),'0',columns),/period/);
 });
 test('conference selection recalculates competition ranks; search retains those ranks and true zeros',()=>{
@@ -111,6 +111,6 @@ test('actual table shows multi-column zero/missing values and a useful whole-met
 });
 test('actual controls match Player Stats, league branding and isolated integration; no public exports',async()=>{
  for(const league of ['NFL','CFB']){const html=renderToStaticMarkup(createElement(TeamStats,{league}));assert.match(html,/Period/);assert.match(html,/Current Week/);assert.match(html,/Find a team/);if(league==='CFB')assert.match(html,/Week 0/);assert.match(html,/Offense/);assert.match(html,/Defense/);assert.equal(html.includes('<label>Conference'),league==='CFB');assert.doesNotMatch(html,/Export|Development tools/);assert.equal((html.match(/<h2>Stats<\/h2>/g)??[]).length,1);}
- for(const league of ['nfl','cfb']){const page=await read(`app/${league}/page.tsx`);assert.match(page,new RegExp(`statsPreview.teams && <TeamStats league="${league.toUpperCase()}"`));assert.match(page,/!statsPreview.enabled && !statsPreview.teams/);assert.match(page,/statsPreview.enabled \|\| statsPreview.teams/);assert.match(page,/statsPreview.select\(false\)/);if(league==='cfb')assert.ok(page.includes('cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, true).filter(week => !teamWeekly || week <= 14)'));}
+ for(const league of ['nfl','cfb']){const page=await read(`app/${league}/page.tsx`);assert.match(page,new RegExp(`statsPreview.teams && <TeamStats league="${league.toUpperCase()}"`));assert.match(page,/!statsPreview.enabled && !statsPreview.teams/);assert.match(page,/statsPreview.enabled \|\| statsPreview.teams/);assert.match(page,/statsPreview.select\(false\)/);if(league==='cfb')assert.ok(page.includes('cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, true)'));}
  assert.match(componentSource,/sourceGroup=league==='CFB'&&mode==='season'\?group:'Offense'/);assert.match(componentSource,/controller.abort/);assert.match(componentSource,/rankTeamRows/);
 });

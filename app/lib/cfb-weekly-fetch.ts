@@ -544,7 +544,7 @@ export async function fetchCfbWeeklyTeamStats(
   request: Fetcher = fetch,
   signal?: AbortSignal
 ): Promise<WeeklyTeams> {
-  if (week !== null && (!Number.isSafeInteger(week) || week < 0 || week > 14)) {
+  if (week !== null && (!Number.isSafeInteger(week) || week < 0 || week > 16)) {
     throw new Error("Invalid 2026 CFB team week.");
   }
 
@@ -556,10 +556,22 @@ export async function fetchCfbWeeklyTeamStats(
     };
   }
 
+  // Postseason Weeks 15–16 remain on the established ESPN team-view route.
+  if (week !== null && week >= 15) {
+    return json<WeeklyTeams>(request, "/api/player-stats?view=teams&week=" + week, signal);
+  }
+
   const schedule = await fetchCfbWeeklyScoreboard(week, request, signal);
   const selectedWeek = week ?? schedule.week ?? null;
-  if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 0 || selectedWeek > 14) {
-    throw new Error("CFBD did not identify a valid CFB regular-season week.");
+  if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 0 || selectedWeek > 16) {
+    throw new Error("Scoreboard did not identify a valid CFB week.");
+  }
+  if (selectedWeek >= 15) {
+    const postseason = await json<WeeklyTeams>(request, "/api/player-stats?view=teams&week=" + selectedWeek, signal);
+    return {
+      ...postseason,
+      refreshable: schedule.games.some(game => game.completed !== true),
+    };
   }
 
   const [rawGames, rawTeamGames] = await Promise.all([
