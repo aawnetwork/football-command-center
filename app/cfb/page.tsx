@@ -63,6 +63,7 @@ import { rivalries } from "./data/rivalries";
 import type { BroadcastAvailability } from "../lib/broadcast-availability";
 import { getScoreboardRefreshDelay } from "../lib/scoreboard-refresh";
 import { fetchCfbWeeklyPlayerStats, fetchCfbWeeklyTeamStats } from "../lib/cfb-weekly-fetch";
+import { normalizeCfbScoreboard } from "../lib/cfb-scoreboard-client";
 import { withSeasonPlayingStatus } from "../lib/cfb-season-playing";
 import { detectUpsets, isUpsetLoss } from "../lib/cfb-upsets";
 
@@ -327,10 +328,12 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
       setGamesError(null);
 
       try {
+        const requestedWeek = seasonIndicators || selectedWeek === null ? null : selectedWeek;
+        const scoreboardUrl = requestedWeek === null
+          ? "/api/cfb/weekly-scoreboard"
+          : `/api/cfb/weekly-scoreboard?week=${requestedWeek}`;
         const response = await fetch(
-          seasonIndicators || selectedWeek === null
-            ? "/api/scoreboard"
-            : `/api/scoreboard?week=${selectedWeek}`,
+          scoreboardUrl,
           seasonIndicators ? { cache: "no-store", signal: AbortSignal.timeout(15_000) } : undefined
         );
 
@@ -340,11 +343,9 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
           );
         }
 
-        const data = await response.json();
-
-        const gamesData = Array.isArray(data)
-          ? data
-          : data.games ?? [];
+        const rawScoreboard = await response.json();
+        const data = normalizeCfbScoreboard(rawScoreboard, requestedWeek);
+        const gamesData = data.games;
 
         if (cancelled) {
           return;
@@ -356,18 +357,14 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
           return;
         }
 
-        if (
-          !Array.isArray(data) &&
-          data.week != null &&
-          selectedWeek === null
-        ) {
+        if (data.week != null && selectedWeek === null) {
           setCurrentWeek(data.week);
           setSelectedWeek(data.week);
         }
 
         setGames(gamesData);
         setGamesCheck((previous) => recordDataCheck(previous, String(data.week ?? selectedWeek ?? "latest"), true, Date.now()));
-        setGameSeason(Array.isArray(data) ? null : data.season ?? null);
+        setGameSeason(data.season ?? null);
 
         setRivalryGames(
           gamesData
