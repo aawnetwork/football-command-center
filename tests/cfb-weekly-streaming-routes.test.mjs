@@ -137,3 +137,46 @@ test("weekly history route batches read-only facts for the selected game IDs", a
     if (originalFacts === undefined) delete globalThis.__historyFacts; else globalThis.__historyFacts = originalFacts;
   }
 });
+
+
+test("regular weekly team route streams exact CFBD team boxscores", async () => {
+  const source = await readFile(new URL("../app/api/cfb/weekly-teams/route.ts", import.meta.url), "utf8");
+  const { GET } = await import(moduleUrl(compile(source)));
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.CFBD_API_KEY;
+  process.env.CFBD_API_KEY = "test-cfbd-token";
+  const body = JSON.stringify([{ id: 123, teams: [] }]);
+  let requested;
+  let init;
+  globalThis.fetch = async (url, options) => {
+    requested = new URL(String(url));
+    init = options;
+    return new Response(body, { headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const response = await GET(new Request("https://hub.test/api/cfb/weekly-teams?week=4"));
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), body);
+    assert.equal(response.headers.get("cache-control"), "public, max-age=60, s-maxage=300");
+    assert.equal(requested.origin, "https://api.collegefootballdata.com");
+    assert.equal(requested.pathname, "/games/teams");
+    assert.equal(requested.searchParams.get("year"), "2026");
+    assert.equal(requested.searchParams.get("week"), "4");
+    assert.equal(requested.searchParams.get("seasonType"), "regular");
+    assert.equal(requested.searchParams.get("classification"), "fbs");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer test-cfbd-token");
+
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; throw new Error("invalid week must not fetch"); };
+    assert.equal((await GET(new Request("https://hub.test/api/cfb/weekly-teams?week=15"))).status, 400);
+    assert.equal(calls, 0);
+
+    delete process.env.CFBD_API_KEY;
+    assert.equal((await GET(new Request("https://hub.test/api/cfb/weekly-teams?week=4"))).status, 503);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.CFBD_API_KEY;
+    else process.env.CFBD_API_KEY = originalKey;
+  }
+});
