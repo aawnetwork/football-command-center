@@ -35,6 +35,7 @@ export async function fetchCfbWeeklyPlayerStats(
 ): Promise<PlayerStat[]> {
   if (!Number.isSafeInteger(week) || week < 0 || week > 14) throw new Error("Invalid 2026 CFB regular-season week.");
   if (!games.length) return [];
+  const historyGameIds = games.map(game => String(game.id)).join(",");
   const parts = await mapWithConcurrency(games, 4, async game => {
     if (!Number.isSafeInteger(game.id) || game.id <= 0 || !Number.isFinite(Date.parse(game.startDate))) {
       throw new Error("CFB scoreboard game identity is invalid.");
@@ -43,6 +44,7 @@ export async function fetchCfbWeeklyPlayerStats(
       gameId: String(game.id),
       week: String(week),
       date: game.startDate,
+      historyGameIds,
     });
     const rows = await json<PlayerStat[]>(request, `/api/player-stats?${params.toString()}`, signal);
     if (!Array.isArray(rows)) throw new Error("CFB game statistics response is invalid.");
