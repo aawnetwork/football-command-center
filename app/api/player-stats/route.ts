@@ -48,6 +48,7 @@ async function loadPlayerStats(request: Request) {
   const teamView = searchParams.get("view") === "teams";
   const requestedWeek = week === null ? null : Number(week);
   const gameId = searchParams.get("gameId");
+  const teamId = searchParams.get("teamId");
   const eventDate = searchParams.get("date");
   const historyGameIdsParam = searchParams.get("historyGameIds");
   const historyGameIds = historyGameIdsParam === null ? (gameId === null ? [] : [gameId]) : historyGameIdsParam.split(",").filter(Boolean);
@@ -56,6 +57,7 @@ async function loadPlayerStats(request: Request) {
   if (gameId !== null && (historyGameIds.length === 0 || historyGameIds.length > 200 || !historyGameIds.includes(gameId) || historyGameIds.some(id => !/^\d+$/.test(id)))) return NextResponse.json({error:"The weekly history game set is invalid"},{status:400});
   if (gameId !== null && (!eventDate || !Number.isFinite(Date.parse(eventDate)))) return NextResponse.json({error:"A valid scoreboard date is required"},{status:400});
   if (teamView && requestedWeek === 0) return NextResponse.json({error:"Week 0 team statistics are not available"},{status:400});
+  if (week !== null && gameId === null && !(teamView && week === "7")) return NextResponse.json({error:"Weekly CFB statistics require a one-game request."},{status:400});
   if(teamView && gameId === null && week==='7') {
     const {default:snapshot}=await import('../../lib/cfb-team-week7-2026.json');
     return NextResponse.json(snapshot);
@@ -89,6 +91,9 @@ async function loadPlayerStats(request: Request) {
       const competition = summary.header?.competitions?.[0];
       if (!competition || String(competition.id) !== gameId || !Array.isArray(competition.competitors) || competition.competitors.length !== 2) {
         return NextResponse.json({ error: "ESPN game participants could not be verified." }, { status: 502 });
+      }
+      if (teamId !== null && !competition.competitors.some((participant: any) => String(participant.team?.id) === teamId)) {
+        return NextResponse.json({ error: "The requested team does not belong to the selected ESPN game." }, { status: 400 });
       }
       const event = { id: gameId, date: eventDate, season: { year: 2026, type: 2 }, week: { number: summaryWeek }, competitions: [competition] };
       scoreboard = { season: { year: 2026, type: 2 }, week: { number: summaryWeek }, events: [event] };
@@ -197,6 +202,7 @@ async function loadPlayerStats(request: Request) {
         summary.boxscore?.players ?? [];
 
       for (const teamBox of boxscorePlayers) {
+        if (teamId !== null && String(teamBox.team?.id) !== teamId) continue;
         const playingNow = isTeamPlaying(competitionsByGame.get(gameId), teamBox.team?.id);
         const teamName =
           teamBox.team?.displayName ??
