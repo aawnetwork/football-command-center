@@ -137,11 +137,11 @@ test("Week 7 keeps its retained team snapshot and does not fan out to game summa
   const request = async url => {
     calls.push(String(url));
     if (String(url) === "/api/cfb/weekly-scoreboard?week=7") return Response.json({ week: 7, games: [] });
-    if (String(url) === "/api/player-stats?view=teams&week=7") return Response.json(snapshot);
+    if (String(url) === "/cfb-team-week7-2026.json") return Response.json(snapshot);
     throw new Error("Unexpected route: " + String(url));
   };
   const result = await fetchCfbWeeklyTeamStats(7, request);
-  assert.deepEqual(calls, ["/api/cfb/weekly-scoreboard?week=7", "/api/player-stats?view=teams&week=7"]);
+  assert.deepEqual(calls, ["/api/cfb/weekly-scoreboard?week=7", "/cfb-team-week7-2026.json"]);
   assert.equal(result.snapshot, true);
 });
 
@@ -166,4 +166,12 @@ test("merging rejects duplicate team/game observations", () => {
     excludedNonFbs: 0, unverifiedTeams: 0, complete: false
   };
   assert.throws(() => mergeCfbWeeklyTeams(2, [part, part]), /Duplicate/);
+});
+
+test("Week 7 static asset remains identical to the retained canonical snapshot", async () => {
+  const [sourceSnapshot, publicSnapshot] = await Promise.all([
+    readFile(new URL("../app/lib/cfb-team-week7-2026.json", import.meta.url), "utf8"),
+    readFile(new URL("../public/cfb-team-week7-2026.json", import.meta.url), "utf8")
+  ]);
+  assert.equal(publicSnapshot, sourceSnapshot);
 });
