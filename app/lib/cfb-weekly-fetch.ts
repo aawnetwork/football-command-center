@@ -30,6 +30,7 @@ type Summary = {
       statistics?: {
         name?: string;
         labels?: string[];
+        totals?: unknown[];
         athletes?: { athlete?: { id?: string; displayName?: string }; stats?: unknown[] }[];
       }[];
     }[];
@@ -201,7 +202,7 @@ function playerStatsFromSummary(
       const labels = defensiveStats.labels ?? [];
       const totals = defensiveStats.totals;
       for (let index = 0; index < totals.length; index++) {
-        const label = labels[index];
+        const label = labels[index] ?? "";
         if (!["TOT", "SACKS", "TFL", "PD", "TD"].includes(label)) continue;
         const numericValue = Number(String(totals[index]).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
         if (!Number.isFinite(numericValue)) continue;
