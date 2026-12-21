@@ -67,10 +67,49 @@ for (let week = 0; week <= 14; week += 1) {
     playerRows += countPlayerRows(game);
   }
 
+  await sleep(200);
+  const teamGames = await getJson("/api/cfb/weekly-teams?week=" + week);
+  if (!Array.isArray(teamGames)) {
+    throw new Error("Week " + week + " returned an invalid CFBD team-stat payload.");
+  }
+  const teamStatIds = new Set();
+  let teamBoxRows = 0;
+  const requiredTeamStats = ["totalYards", "netPassingYards", "rushingYards", "turnovers"];
+  for (const game of teamGames) {
+    const id = String(game.id ?? "");
+    if (!scheduleIds.has(id) || teamStatIds.has(id) || !Array.isArray(game.teams) || game.teams.length !== 2) {
+      throw new Error("Week " + week + " team data contains an unknown, duplicate, or malformed game.");
+    }
+    teamStatIds.add(id);
+    for (const team of game.teams) {
+      if (
+        !/^[1-9]\\d*$/.test(String(team.teamId ?? "")) ||
+        !["home", "away"].includes(team.homeAway) ||
+        !Array.isArray(team.stats)
+      ) {
+        throw new Error("Week " + week + " contains a malformed CFBD team boxscore.");
+      }
+      const categories = new Set(team.stats.map(stat => stat.category));
+      const missing = requiredTeamStats.filter(category => !categories.has(category));
+      if (missing.length > 0) {
+        throw new Error("Week " + week + " team boxscore is missing categories: " + missing.join(", "));
+      }
+      teamBoxRows += 1;
+    }
+  }
+
   const completedGames = scoreboard.filter(game => game.completed === true);
-  const missingCompleted = completedGames.filter(game => !playerIds.has(String(game.id)));
-  if (missingCompleted.length > 0 || playerRows === 0) {
-    throw new Error("Week " + week + " is missing player statistics for " + missingCompleted.length + " completed games.");
+  const missingCompletedPlayers = completedGames.filter(game => !playerIds.has(String(game.id)));
+  const missingCompletedTeams = completedGames.filter(game => !teamStatIds.has(String(game.id)));
+  if (
+    missingCompletedPlayers.length > 0 ||
+    missingCompletedTeams.length > 0 ||
+    playerRows === 0
+  ) {
+    throw new Error(
+      "Week " + week + " is missing player stats for " + missingCompletedPlayers.length +
+      " games and team stats for " + missingCompletedTeams.length + " games."
+    );
   }
 
   const gameIds = scoreboard.map(game => String(game.id)).join(",");
@@ -91,6 +130,8 @@ for (let week = 0; week <= 14; week += 1) {
     completedGames: completedGames.length,
     gamesWithPlayerData: playerIds.size,
     playerRows,
+    gamesWithTeamData: teamStatIds.size,
+    teamBoxRows,
     historyStatus: historyResponse.status,
     historyRows,
   });
