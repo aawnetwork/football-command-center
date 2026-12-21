@@ -76,7 +76,7 @@ async function mapWithConcurrency<T, R>(
   return output;
 }
 
-const RETRYABLE_UPSTREAM_STATUSES = new Set([403, 408, 425, 429, 500, 502, 503, 504]);
+const RETRYABLE_UPSTREAM_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 async function json<T>(request: Fetcher, url: string, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -444,43 +444,35 @@ export async function fetchCfbWeeklyPlayerStats(
   if (!games.length) return [];
 
   const gameIds = games.map(game => String(game.id));
-  if (gameIds.some(id => !/^[1-9]\d*$/.test(id)) || new Set(gameIds).size !== gameIds.length) {
+  if (gameIds.some(id => !/^[1-9]\\d*$/.test(id)) || new Set(gameIds).size !== gameIds.length) {
     throw new Error("CFB scoreboard game IDs are invalid or duplicated.");
   }
 
-  const facts = await json<PreviousHigh[]>(
-    request,
-    "/api/cfb/weekly-history?gameIds=" + encodeURIComponent(gameIds.join(",")),
-    signal
-  ).catch(() => []);
-
-  try {
-    const rawGames = await loadCfbdWeeklyPlayers(week, request, signal);
-    const rawById = new Map<number, CfbdPlayerGame>();
-    for (const raw of rawGames) {
-      const id = Number(raw.id);
-      if (!Number.isSafeInteger(id) || id <= 0 || rawById.has(id)) {
-        throw new Error("CFBD weekly player data contains an invalid or duplicate game ID.");
-      }
-      rawById.set(id, raw);
+  const [rawGames, facts] = await Promise.all([
+    loadCfbdWeeklyPlayers(week, request, signal),
+    json<PreviousHigh[]>(
+      request,
+      "/api/cfb/weekly-history?gameIds=" + encodeURIComponent(gameIds.join(",")),
+      signal
+    ).catch(() => []),
+  ]);
+  const rawById = new Map<number, CfbdPlayerGame>();
+  for (const raw of rawGames) {
+    const id = Number(raw.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || rawById.has(id)) {
+      throw new Error("CFBD weekly player data contains an invalid or duplicate game ID.");
     }
-
-    const parts = games.map(game => {
-      const raw = rawById.get(game.id) ?? null;
-      if (!raw && game.completed === true) {
-        throw new Error("CFBD weekly player data is missing completed game " + game.id + ".");
-      }
-      return playerStatsFromSummary(game, cfbdGameToSummary(raw, game, week), Array.isArray(facts) ? facts : []);
-    });
-    return parts.flat();
-  } catch {
-    // The free ESPN summary path keeps weekly player stats available when CFBD is not configured or unavailable.
-    const parts = await mapWithConcurrency(games, 4, async game => {
-      const summary = await loadCfbWeeklySummary(game, week, request, signal);
-      return playerStatsFromSummary(game, summary, Array.isArray(facts) ? facts : []);
-    });
-    return parts.flat();
+    rawById.set(id, raw);
   }
+
+  const parts = games.map(game => {
+    const raw = rawById.get(game.id) ?? null;
+    if (!raw && game.completed === true) {
+      throw new Error("CFBD weekly player data is missing completed game " + game.id + ".");
+    }
+    return playerStatsFromSummary(game, cfbdGameToSummary(raw, game, week), Array.isArray(facts) ? facts : []);
+  });
+  return parts.flat();
 }
 
 /** Merge one-game team observations without double-counting identities or coverage exclusions. */
