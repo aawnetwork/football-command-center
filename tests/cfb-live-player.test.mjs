@@ -5,9 +5,12 @@ import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { buildIndividualLeaders, individualCategories, buildWeeklyIndividualLeaders } from '../app/lib/cfb-helpers.ts';
-import { formatCfbSeasonTeam } from '../app/lib/cfb-season-team-stats.ts';
 
 const categories = ['passing','passing-td','rushing','rushing-td','receiving','receiving-td','tackles','sacks','interceptions'];
+const seasonSchools = JSON.parse(await readFile(new URL('../app/lib/cfb-ncaa-season-schools.json', import.meta.url), 'utf8'));
+const seasonTeamSource = await readFile(new URL('../app/lib/cfb-season-team-stats.ts', import.meta.url), 'utf8');
+const seasonTeamJs = ts.transpileModule(seasonTeamSource.replace("import schools from './cfb-ncaa-season-schools.json';", 'const schools = '+JSON.stringify(seasonSchools)+';'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+const seasonTeamStatsUrl = 'data:text/javascript;base64,' + Buffer.from(seasonTeamJs).toString('base64');
 const source = await readFile(new URL('../app/api/player-stats/route.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
   .replace(/import .*?from ['"]\.\.\/\.\.\/lib\/cfb-history['"];?/, 'const loadCfbPreviousHighs = async () => []; const indexCfbHistory = facts => facts; const seasonHighEligible = () => false;')
@@ -27,7 +30,7 @@ function visit(node) {
 visit(ast);
 assert.ok(row, 'actual CFB Stats row found');
 const rowJs = ts.transpileModule(`export function Row({leader,selectedCategory,statsMode='weekly',statsView='individual'}) { const index=0; const tdStyle={}; return (${row}); }`, { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText;
-const Row = (await import(`data:text/javascript;base64,${Buffer.from(`import React from ${JSON.stringify(import.meta.resolve('react'))};\nimport {formatStatValue} from ${JSON.stringify(new URL('../app/lib/cfb-helpers.ts', import.meta.url).href)};\nimport {formatCfbSeasonTeam} from ${JSON.stringify(new URL('../app/lib/cfb-season-team-stats.ts', import.meta.url).href)};\nconst TeamLogo=({name})=>React.createElement('span',null,name);const teamLogo=()=>undefined;\n${rowJs}`).toString('base64')}`)).Row;
+const Row = (await import(`data:text/javascript;base64,${Buffer.from(`import React from ${JSON.stringify(import.meta.resolve('react'))};\nimport {formatStatValue} from ${JSON.stringify(new URL('../app/lib/cfb-helpers.ts', import.meta.url).href)};\nimport {formatCfbSeasonTeam} from ${JSON.stringify(seasonTeamStatsUrl)};\nconst TeamLogo=({name})=>React.createElement('span',null,name);const teamLogo=()=>undefined;\n${rowJs}`).toString('base64')}`)).Row;
 const render = (leader, selectedCategory, extra={}) => renderToStaticMarkup(React.createElement(Row, {leader,selectedCategory,...extra}));
 const competitors = [{team:{id:'7',displayName:'Home'},homeAway:'home'}, {team:{id:'8',displayName:'Away'},homeAway:'away'}];
 const statistics = [
