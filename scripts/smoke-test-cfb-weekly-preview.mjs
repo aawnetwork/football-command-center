@@ -107,7 +107,23 @@ for (let week = 2; week <= 14; week += 1) {
 
   if (!selected) throw new Error(`Week ${week} had no usable player summary in the first five events. ${lastSummaryError}`);
 
-  const historyResponse = await fetch(`${baseUrl}/api/cfb/weekly-history?gameId=${encodeURIComponent(selected.gameId)}`, {
+  const cfbdPlayersResponse = await fetch(`${baseUrl}/api/cfb/weekly-players?week=${week}`, {
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let cfbdPlayerGameRows = null;
+  if (cfbdPlayersResponse.ok) {
+    const cfbdPlayers = await cfbdPlayersResponse.json();
+    if (!Array.isArray(cfbdPlayers)) throw new Error(`Week ${week} CFBD player endpoint returned an invalid payload.`);
+    const sample = cfbdPlayers.find(game => String(game.id) === selected.gameId);
+    if (!sample || !Array.isArray(sample.teams) || sample.teams.length !== 2) {
+      throw new Error(`Week ${week} CFBD player endpoint did not contain the selected game and both teams.`);
+    }
+    cfbdPlayerGameRows = cfbdPlayers.length;
+  } else if (![401, 403, 429, 503].includes(cfbdPlayersResponse.status)) {
+    throw new Error(`Week ${week} CFBD player endpoint returned unexpected HTTP ${cfbdPlayersResponse.status}.`);
+  }
+
+  const historyResponse = await fetch(`${baseUrl}/api/cfb/weekly-history?gameIds=${encodeURIComponent(selected.gameId)}`, {
     signal: AbortSignal.timeout(timeoutMs),
   });
   let historyRows = null;
@@ -124,6 +140,8 @@ for (let week = 2; week <= 14; week += 1) {
     sampleGameId: selected.gameId,
     playerRows: selected.playerRows,
     teamRows: selected.teamRows,
+    cfbdPlayersStatus: cfbdPlayersResponse.status,
+    cfbdPlayerGameRows,
     historyStatus: historyResponse.status,
     historyRows,
   });
