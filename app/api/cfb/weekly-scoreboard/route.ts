@@ -44,7 +44,7 @@ export async function GET(request: Request) {
       }
       const url = new URL(CFBD_GAMES_URL);
       url.searchParams.set("year", "2026");
-      url.searchParams.set("week", week);
+      url.searchParams.set("week", Number(week) <= 1 ? "1" : week);
       url.searchParams.set("seasonType", "regular");
       url.searchParams.set("classification", "fbs");
       return await streamUpstream(
