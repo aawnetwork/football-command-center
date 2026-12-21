@@ -23,7 +23,7 @@ The client maps CFBD team IDs to the existing 2026 AAW team-display metadata and
 
 Team offense uses the CFBD team boxscore values directly; it is not inferred by adding player passing and rushing totals. Defensive player and team aggregates continue to be projected from the player boxscore feed. Previous-high facts are loaded once for the weekly game-ID set rather than once per game.
 
-Week 0 is taken from CFBD's explicit week number. It is not inferred by splitting ESPN Week 1 on a date cutoff.
+CFBD's opening regular-season feed is requested as Week 1 for both AAW Week 0 and AAW Week 1. The client preserves AAW's existing boundary by splitting that feed at 2026-09-01 UTC using each game's kickoff date; player and team boxscores are then matched to the filtered schedule by game ID.
 
 ## Other scoreboard paths
 
