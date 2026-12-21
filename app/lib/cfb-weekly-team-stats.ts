@@ -17,7 +17,7 @@ export function cfbTeamNumber(raw:unknown):number|null {
 /** Team boxscores only. The retained membership establishes eligibility, never full-week coverage. */
 export function projectCfbWeeklyTeams(board:{season?:{year?:number;type?:number};leagues?:{season?:{year?:number;type?:{type?:number}}}[];week?:{number?:number};events?:Event[]},summaries:(Summary|null)[],requestedWeek:number|null,now=Date.now()):WeeklyTeams {
  const season=board.season??{year:board.leagues?.[0]?.season?.year,type:board.leagues?.[0]?.season?.type?.type},week=board.week?.number;
- if(season.year!==2026||season.type!==2||!Number.isSafeInteger(week)||week!<1||week!>16||(requestedWeek!==null&&requestedWeek!==week))throw Error('CFB team season/week is unverified');
+ if(season.year!==2026||season.type!==2||!Number.isSafeInteger(week)||week!<0||week!>16||(requestedWeek!==null&&requestedWeek!==week))throw Error('CFB team season/week is unverified');
  const events=board.events??[],counts=new Map<string,number>();
  for(const event of events)if(event.id)counts.set(event.id,(counts.get(event.id)??0)+1);
  const pending=new Set<string>(),completed=new Set<string>();
