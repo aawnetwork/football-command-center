@@ -14,7 +14,7 @@ export default function TeamStats({league}:{league:League}){
  const sourceGroup=league==='CFB'&&mode==='season'?group:'Offense';
  useEffect(()=>{
   const controller=new AbortController();
-  const stop=startTeamChecks({load:()=>loadTeamStats(league,mode,week,sourceGroup,fetch,controller.signal),clear:()=>{setData(null);setChecked(null);setFailed(false);},checking:setChecking,success:(value,time)=>{setData(value);setChecked(time);setFailed(false);},failure:()=>setFailed(true)});
+  const stop=startTeamChecks({load:()=>loadTeamStats(league,mode,week,sourceGroup,fetch,controller.signal),clear:()=>{setData(null);setChecked(null);setFailed(false);},checking:setChecking,success:(value,time)=>{setData(value);setChecked(time);setFailed(false);},failure:()=>setFailed(true),intervalMs:mode==='weekly'&&week!==''?null:30_000});
   return ()=>{stop();controller.abort();};
  },[league,mode,week,sourceGroup]);
  const ranked=rankTeamRows(data?.rows??[],metric,ascending,conference,search);
