@@ -1,10 +1,20 @@
 const baseUrl = (process.env.AAW_CFB_PREVIEW_URL ?? "https://fix-cfb-weekly-cpu-safe-recheck-2026122-football-command-center.aawnetworkhq.workers.dev").replace(/\/$/, "");
 const timeoutMs = 30_000;
 
+const retryableStatuses = new Set([403, 408, 425, 429, 500, 502, 503, 504]);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 async function getJson(path) {
-  const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
-  if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
-  return response.json();
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (response.ok) return response.json();
+    const detail = (await response.text()).slice(0, 200);
+    if (!retryableStatuses.has(response.status) || attempt === 3) {
+      throw new Error(`${path} returned HTTP ${response.status}: ${detail}`);
+    }
+    await sleep(750 * (2 ** attempt));
+  }
+  throw new Error(`${path} failed after retries.`);
 }
 
 const results = [];
@@ -85,6 +95,7 @@ for (let week = 2; week <= 14; week += 1) {
     historyStatus: historyResponse.status,
     historyRows,
   });
+  if (week < 14) await sleep(1_000);
 }
 
 console.log(`CFB streamed weekly preview smoke test passed: ${JSON.stringify(results)}`);
