@@ -121,13 +121,13 @@ test('actual one-game route preserves history eligibility through transitions an
   let historyVersion = 0;
   async function check() {
     const historyGameIds = `2,${9000 + historyVersion++}`;
-    const request = new Request(`https://local.invalid/api/player-stats?gameId=2&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyGameIds}`);
+    const request = new Request(`https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyGameIds}`);
     const before = calls;
     const a = await actual(request);
-    const b = await reference(new Request('https://local.invalid/api/player-stats?week=2'));
+    const b = await reference(new Request(`https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyGameIds}`));
     assert.equal(a.status, 200); assert.equal(b.status, 200);
     const body = await a.text(); assert.equal(body, await b.text(), 'one-game JSON matches the legacy full-week result');
-    assert.equal(calls - before, 3, 'one summary for the shard plus scoreboard and summary for the reference');
+    assert.equal(calls - before, 2, 'each one-team shard fetches exactly one game summary');
     return JSON.parse(body);
   }
   let rows = await check();
@@ -139,10 +139,10 @@ test('actual one-game route preserves history eligibility through transitions an
   let before = calls;
   const multiGame = await actual(new Request('https://local.invalid/api/player-stats?week=2'));
   assert.equal(multiGame.status, 400, 'legacy multi-game requests are rejected before summary fan-out');
-  assert.equal(calls - before, 1, 'only the lightweight scoreboard request is made');
+  assert.equal(calls - before, 0, 'legacy weekly requests are rejected before any ESPN request');
   duplicateEvent = false;
   duplicateTeam = true;
-  const duplicateTeamResponse = await actual(new Request('https://local.invalid/api/player-stats?gameId=2&week=2&date=2026-09-12T18%3A00%3A00Z'));
+  const duplicateTeamResponse = await actual(new Request('https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z'));
   assert.equal(duplicateTeamResponse.status, 502, 'duplicate team identity fails closed');
   duplicateTeam = false; state = 'post'; rows = await check();
   assert.equal(rows.find(r => r.stat === 'YDS').seasonHigh, true);
