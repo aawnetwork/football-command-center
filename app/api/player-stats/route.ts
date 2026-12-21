@@ -26,9 +26,10 @@ const sharePlayerStats = createCfbPlayerStatsFlights();
 
 // Cache only the current game's read-only history rows; loading an entire week's records exceeded the Worker CPU budget.
 const cfbWeeklyHistoryCache = new Map<string, { expiresAt: number; promise: Promise<ReturnType<typeof indexCfbHistory>> }>();
-function loadCfbWeeklyHistory(gameId: string) {
-  if (!/^[1-9]\d*$/.test(gameId)) return Promise.resolve(indexCfbHistory([]));
-  const key = gameId;
+function loadCfbWeeklyHistory(gameId: string, historyGameIds: string[]) {
+  const normalized = [...new Set(historyGameIds)].sort();
+  if (!/^[1-9]\d*$/.test(gameId) || normalized.length === 0 || normalized.length > 200 || normalized.some(id => !/^[1-9]\d*$/.test(id)) || !normalized.includes(gameId)) return Promise.resolve(indexCfbHistory([]));
+  const key = `${gameId}:${normalized.join(",")}`;
   const now = Date.now();
   const cached = cfbWeeklyHistoryCache.get(key);
   if (cached && cached.expiresAt > now) return cached.promise;
@@ -158,7 +159,7 @@ async function loadPlayerStats(request: Request) {
     }
 
     const playerStats: any[] = [];
-    const historyPromise=teamView ? Promise.resolve(indexCfbHistory([])) : gameId !== null ? loadCfbWeeklyHistory(gameId) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id))).then(indexCfbHistory);
+    const historyPromise=teamView ? Promise.resolve(indexCfbHistory([])) : gameId !== null ? loadCfbWeeklyHistory(gameId, historyGameIds) : loadCfbPreviousHighs(events.map((event: any)=>String(event.id))).then(indexCfbHistory);
     const completion=new Map<number,boolean>();
     const playerTeams=new Map<string,string>();
     const teamStats: any[] = [];
