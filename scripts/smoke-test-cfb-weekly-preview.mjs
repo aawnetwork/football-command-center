@@ -15,7 +15,7 @@ for (let week = 2; week <= 14; week += 1) {
 
   const game = games[0];
   const teamIds = [game.homeTeamId, game.awayTeamId].map(value => String(value ?? ""));
-  if (!Number.isSafeInteger(Number(game.id)) || !game.startDate || teamIds.some(id => !/^[1-9]\\d*$/.test(id)) || teamIds[0] === teamIds[1]) {
+  if (!Number.isSafeInteger(Number(game.id)) || !game.startDate || teamIds.some(id => !/^[1-9]\d*$/.test(id)) || teamIds[0] === teamIds[1]) {
     throw new Error(`Week ${week} returned an invalid first game/team identity.`);
   }
 
