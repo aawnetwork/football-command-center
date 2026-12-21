@@ -13,7 +13,7 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
   const liveStub='data:text/javascript,'+encodeURIComponent('export const loadNflLiveStats=async()=>null;export const loadNflLiveSource=async()=>null;');
  try{
   let playerSource=await readFile(new URL('../app/api/nfl/stats/route.ts',import.meta.url),'utf8');
-  playerSource=playerSource.replace('from \"../live-stats\"','from '+JSON.stringify(liveStub)).replace(\"from '../live-stats'\",'from '+JSON.stringify(liveStub))
+  playerSource=playerSource.replace('from "../live-stats"','from '+JSON.stringify(liveStub)).replace("from '../live-stats'",'from '+JSON.stringify(liveStub))
    .replace(/import \{[^\n]+\} from '\.\.\/\.\.\/\.\.\/lib\/nflverse-snapshots';/, 'import {deriveNflverseRows,parseWeeklyPlayers,parseSeasonTeams} from '+JSON.stringify(new URL('../app/lib/nflverse-snapshots.ts',import.meta.url).href)+';const loadNflverseSnapshot=globalThis['+JSON.stringify(key)+'];')
    .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};');
   const playerRoute=await import(compile(playerSource));
@@ -31,7 +31,7 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
    .replace("import { teamNumber } from './nfl-weekly-team-stats';",'import { teamNumber } from '+JSON.stringify(teamProjection)+';');
   const retainedProjection=compile(retainedSource);
   let teamSource=await readFile(new URL('../app/api/nfl/team-stats/route.ts',import.meta.url),'utf8');
-  teamSource=teamSource.replace('from \"../live-stats\"','from '+JSON.stringify(liveStub)).replace(\"from '../live-stats'\",'from '+JSON.stringify(liveStub))
+  teamSource=teamSource.replace('from "../live-stats"','from '+JSON.stringify(liveStub)).replace("from '../live-stats'",'from '+JSON.stringify(liveStub))
    .replace('import { projectWeeklyTeams } from "../../../lib/nfl-weekly-team-stats";','import { projectWeeklyTeams } from '+JSON.stringify(teamProjection)+';')
    .replace('import { retainedNflTeams } from "../../../lib/retained-team-stats";','import { retainedNflTeams } from '+JSON.stringify(retainedProjection)+';')
    .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};');
