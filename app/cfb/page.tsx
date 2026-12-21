@@ -471,10 +471,11 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
   useEffect(() => {
     if (!teamWeekly) return;
     let cancelled = false, pending = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     queueMicrotask(() => { if (!cancelled) { setWeeklyTeams(null); setTeamWeeklyError(""); } });
     async function refreshTeams() {
-      if (pending) return;
+      if (pending || cancelled) return;
       pending = true;
       try {
         const body = await fetchCfbWeeklyTeamStats(teamWeek, fetch, controller.signal);
@@ -482,23 +483,26 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
           setWeeklyTeams(body);
           setTeamWeeklyError("");
           setTeamWeeklyCheck(previous => recordDataCheck(previous, String(teamWeek ?? "current"), true, Date.now()));
+          if (teamWeek === null && body.refreshable) {
+            timer = setTimeout(refreshTeams, 30_000);
+          }
         }
       } catch {
         if (!cancelled) {
           setWeeklyTeams(null);
           setTeamWeeklyError("Weekly team statistics could not be checked. Unsupported values are not ranked.");
           setTeamWeeklyCheck(previous => recordDataCheck(previous, String(teamWeek ?? "current"), false, Date.now()));
+          if (teamWeek === null) timer = setTimeout(refreshTeams, 60_000);
         }
       } finally {
         pending = false;
       }
     }
     void refreshTeams();
-    const timer = teamWeek === null ? setInterval(refreshTeams, 30_000) : undefined;
     return () => {
       cancelled = true;
       controller.abort();
-      if (timer !== undefined) clearInterval(timer);
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [teamWeekly, teamWeek]);
 
