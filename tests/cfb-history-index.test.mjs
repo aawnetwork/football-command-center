@@ -90,21 +90,21 @@ async function route(reference, history) {
   return (await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)).GET;
 }
 
-test('actual one-game route preserves history eligibility through transitions and rejects multi-game shards', async t => {
+test('actual route output matches the old lookup rules through transitions, duplicate IDs and corrections', async t => {
   let facts = [fact], state = 'pre', teamId = '10', duplicateEvent = false, duplicateTeam = false, summaryMissing = false;
   let calls = 0;
   const competitors = () => [{ homeAway: 'home', team: { id: '10', displayName: 'Home' } }, { homeAway: 'away', team: { id: '11', displayName: 'Away' } }];
   t.mock.method(globalThis, 'fetch', async url => {
     calls++;
-    const competition = { id: '2', competitors: competitors(), status: { type: { state, completed: state === 'post' } } };
+    const competition = { competitors: competitors(), status: { type: { state, completed: state === 'post' } } };
     if (duplicateTeam) competition.competitors.push(competition.competitors[0]);
     if (String(url).includes('/scoreboard')) {
-      const events = [{ id: '2', date: '2026-09-12T18:00:00Z', season: { year: 2026, type: 2 }, week: { number: 2 }, competitions: [competition] }];
-      if (duplicateEvent) events.push({ id: '02', date: '2026-09-12T19:00:00Z', season: { year: 2026, type: 2 }, week: { number: 2 }, competitions: [{ ...competition, id: '02', status: { type: { state: 'post', completed: true } } }] });
-      return Response.json({ season: { year: 2026, type: 2 }, week: 2, events });
+      const events = [{ id: '2', competitions: [competition] }];
+      if (duplicateEvent) events.push({ id: '02', competitions: [{ ...competition, status: { type: { state: 'post', completed: true } } }] });
+      return Response.json({ events });
     }
     if (summaryMissing) return Response.json({});
-    return Response.json({ header: { id: '2', season: { year: 2026, type: 2 }, week: 2, competitions: [competition] }, boxscore: {
+    return Response.json({ header: { competitions: [competition] }, boxscore: {
       players: [{ team: { id: teamId, displayName: 'Home' }, statistics: [
         { name: 'passing', labels: ['YDS', 'TD'], athletes: [{ athlete: { id: '101', displayName: 'Player' }, stats: ['200', '2'] }] },
         { name: 'defensive', labels: ['TOT', 'SACKS'], totals: ['80', '3'], athletes: [{ athlete: { id: '102', displayName: 'Defender' }, stats: ['10', '1'] }] },
@@ -118,16 +118,13 @@ test('actual one-game route preserves history eligibility through transitions an
   // Helpers return the current array for every invocation, not the callback.
   Object.defineProperty(globalThis, '__cfbHistoryIndex_actual', { configurable: true, get: () => facts });
   Object.defineProperty(globalThis, '__cfbHistoryIndex_reference', { configurable: true, get: () => facts });
-  let historyVersion = 0;
   async function check() {
-    const historyGameIds = `2,${9000 + historyVersion++}`;
-    const request = new Request(`https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyGameIds}`);
+    const request = new Request('https://local.invalid/api/player-stats?week=2');
     const before = calls;
-    const a = await actual(request);
-    const b = await reference(new Request(`https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyGameIds}`));
+    const a = await actual(request), b = await reference(request);
     assert.equal(a.status, 200); assert.equal(b.status, 200);
-    const body = await a.text(); assert.equal(body, await b.text(), 'indexed history matches the frozen scan for the selected team');
-    assert.equal(calls - before, 2, 'each one-team shard fetches exactly one game summary');
+    const body = await a.text(); assert.equal(body, await b.text(), 'full JSON byte equivalence');
+    assert.equal(calls - before, duplicateEvent ? 6 : 4, 'no changes to upstream calls');
     return JSON.parse(body);
   }
   let rows = await check();
@@ -135,16 +132,11 @@ test('actual one-game route preserves history eligibility through transitions an
   assert.equal(rows.find(r => r.stat === 'YDS').seasonHigh, undefined);
   state = 'in'; rows = await check();
   assert.ok(rows.filter(r => r.playerId).every(r => r.playingNow === true));
-  duplicateEvent = true;
-  let before = calls;
-  const multiGame = await actual(new Request('https://local.invalid/api/player-stats?week=2'));
-  assert.equal(multiGame.status, 400, 'legacy multi-game requests are rejected before summary fan-out');
-  assert.equal(calls - before, 0, 'legacy weekly requests are rejected before any ESPN request');
-  duplicateEvent = false;
-  duplicateTeam = true;
-  const duplicateTeamResponse = await actual(new Request('https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z'));
-  assert.equal(duplicateTeamResponse.status, 502, 'duplicate team identity fails closed');
-  duplicateTeam = false; state = 'post'; rows = await check();
+  duplicateEvent = true; rows = await check();
+  assert.ok(rows.filter(r => r.playerId).every(r => r.playingNow === true), 'first numeric event ID retains live state');
+  duplicateTeam = true; rows = await check();
+  assert.ok(rows.filter(r => r.playerId).every(r => r.playingNow === false), 'duplicate team identity fails closed');
+  duplicateTeam = false; duplicateEvent = false; state = 'post'; rows = await check();
   assert.equal(rows.find(r => r.stat === 'YDS').seasonHigh, true);
   assert.equal(rows.find(r => r.stat === 'MARGIN').value, 2);
   assert.equal(rows.find(r => !r.playerId && r.stat === 'TOT').value, 80);
@@ -158,7 +150,5 @@ test('actual one-game route preserves history eligibility through transitions an
   teamId = 'unknown'; rows = await check();
   assert.ok(rows.filter(r => r.playerId).every(r => !r.playingNow && !r.seasonHigh));
   facts = []; await check();
-  summaryMissing = true;
-  const missing = await actual(new Request('https://local.invalid/api/player-stats?gameId=2&teamId=10&week=2&date=2026-09-12T18%3A00%3A00Z'));
-  assert.equal(missing.status, 404, 'a malformed ESPN summary is rejected before stats are returned');
+  summaryMissing = true; assert.deepEqual(await check(), []);
 });
