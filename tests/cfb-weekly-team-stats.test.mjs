@@ -71,7 +71,7 @@ test('actual Team Stats effect polls only refreshable Current Week and ignores l
 test('additive team API uses existing retrieval, exact team view isolation and no history reads',async()=>{
  const f=fixture();let calls=0;let routeError="";const original=globalThis.fetch;const originalError=console.error;
  const source=(await readFile(new URL('../app/api/player-stats/route.ts',import.meta.url),'utf8'))
-  .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const indexCfbHistory=()=>new Map(); const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
+  .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const indexCfbHistory=()=>new Map(); const indexCfbHistory=()=>new Map(); const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
   .replace('import { NextResponse } from "next/server";','const fetch=(...args)=>globalThis.fetch(...args); const NextResponse={json:(body,init)=>new Response(JSON.stringify(body),init)};')
   .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";','const createCfbPlayerStatsFlights=()=>((_request,load)=>load());')
   .replace('import { isTeamPlaying } from "../../lib/gameday-status";','')
