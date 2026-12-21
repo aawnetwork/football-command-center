@@ -4,115 +4,149 @@ import { readFile } from "node:fs/promises";
 import ts from "typescript";
 
 const moduleUrl = code => "data:text/javascript;base64," + Buffer.from(code).toString("base64");
-const teamProjectorUrl = moduleUrl(`
-export function projectCfbWeeklyTeams(board, summaries, week) {
-  const event = board.events[0];
-  return {
-    season: 2026, week, games: 1, observedAt: "2026-09-20T00:00:00.000Z",
-    rows: [{ teamId: "espn:cfb:team:194", team: "Home", gameId: "espn:cfb:game:" + event.id, values: { "total-offense": 100 } }],
-    excludedNonFbs: 0, unverifiedTeams: 0, excludedTeamIds: [], unverifiedTeamIds: [],
-    complete: false, pendingTeams: [], completedTeams: []
-  };
-}
-`);
-const scoreboardNormalizerUrl = moduleUrl(`
-export function normalizeCfbScoreboard(raw, week) {
-  return { week: week ?? raw.week ?? null, games: raw.games ?? [] };
-}
-`);
+const teamProjectorUrl = moduleUrl([
+  "export function projectCfbWeeklyTeams(board, summaries, week) {",
+  "  const event = board.events[0];",
+  "  return { season: 2026, week, games: 1, observedAt: '2026-09-20T00:00:00.000Z',",
+  "    rows: [{ teamId: 'espn:cfb:team:194', team: 'Home', gameId: 'espn:cfb:game:' + event.id, values: { 'total-offense': 100 } }],",
+  "    excludedNonFbs: 0, unverifiedTeams: 0, excludedTeamIds: [], unverifiedTeamIds: [],",
+  "    complete: false, pendingTeams: [], completedTeams: [] };",
+  "}"
+].join("\n"));
+const scoreboardNormalizerUrl = moduleUrl([
+  "export function normalizeCfbScoreboard(raw, week) {",
+  "  const rows = Array.isArray(raw) ? raw : (raw.games || []);",
+  "  const games = rows.map(game => Array.isArray(raw) ? ({",
+  "    id: Number(game.id), startDate: game.startDate, homeTeamId: String(game.homeId), awayTeamId: String(game.awayId),",
+  "    homeTeam: game.homeTeam, awayTeam: game.awayTeam, homePoints: game.homePoints, awayPoints: game.awayPoints,",
+  "    completed: game.completed === true, live: false",
+  "  }) : game);",
+  "  return { week: week ?? raw.week ?? null, games };",
+  "}"
+].join("\n"));
 let source = await readFile(new URL("../app/lib/cfb-weekly-fetch.ts", import.meta.url), "utf8");
 source = source
-  .replace('import { normalizeCfbScoreboard } from "./cfb-scoreboard-client";', `import { normalizeCfbScoreboard } from "${scoreboardNormalizerUrl}";`)
-  .replace('import { projectCfbWeeklyTeams } from "./cfb-weekly-team-stats";', `import { projectCfbWeeklyTeams } from "${teamProjectorUrl}";`);
+  .replace('import { normalizeCfbScoreboard } from "./cfb-scoreboard-client";', 'import { normalizeCfbScoreboard } from "' + scoreboardNormalizerUrl + '";')
+  .replace('import { projectCfbWeeklyTeams } from "./cfb-weekly-team-stats";', 'import { projectCfbWeeklyTeams } from "' + teamProjectorUrl + '";');
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const { fetchCfbWeeklyPlayerStats, fetchCfbWeeklyTeamStats, fetchCfbWeeklyScoreboard, mergeCfbWeeklyTeams } =
   await import(moduleUrl(js));
 
-function summary({ id, week }) {
-  const competition = {
-    id: String(id),
-    status: { type: { state: "post", completed: true } },
-    competitors: [
-      { homeAway: "home", team: { id: "194", displayName: "Home" }, score: "20" },
-      { homeAway: "away", team: { id: "130", displayName: "Away" }, score: "10" }
-    ]
-  };
+function scheduleGame(id, week = 5) {
   return {
-    header: { id: String(id), season: { year: 2026, type: 2 }, week, competitions: [competition] },
-    boxscore: {
-      teams: [
-        { team: { id: "194" }, statistics: [{ name: "turnovers", displayValue: "1" }] },
-        { team: { id: "130" }, statistics: [{ name: "turnovers", displayValue: "2" }] }
-      ],
-      players: [
-        { team: { id: "194", displayName: "Home" }, statistics: [
-          { name: "passing", labels: ["YDS"], athletes: [{ athlete: { id: "10", displayName: "Home QB" }, stats: ["123"] }] },
-          { name: "defensive", labels: ["TOT", "SACKS", "TFL", "PD", "TD"], totals: ["7", "2", "3", "4", "1"], athletes: [] }
-        ] },
-        { team: { id: "130", displayName: "Away" }, statistics: [
-          { name: "passing", labels: ["YDS"], athletes: [{ athlete: { id: "20", displayName: "Away QB" }, stats: ["99"] }] },
-          { name: "defensive", labels: ["TOT", "SACKS", "TFL", "PD", "TD"], totals: ["5", "1", "2", "3", "0"], athletes: [] }
-        ] }
-      ]
-    }
+    id,
+    startDate: "2026-10-10T18:00:00Z",
+    homeTeamId: "194",
+    awayTeamId: "130",
+    homeTeam: "Home",
+    awayTeam: "Away",
+    homePoints: 20,
+    awayPoints: 10,
+    completed: true,
+    live: false,
   };
 }
 
-test("weekly scoreboard retries a transient ESPN 403 before normalizing in the browser", async () => {
+function cfbdPlayerGame(id) {
+  const team = (name, side, playerId, playerName, yards) => ({
+    team: name,
+    homeAway: side,
+    points: side === "home" ? 20 : 10,
+    categories: [
+      {
+        name: "passing",
+        types: [
+          { name: "YDS", athletes: [{ id: String(playerId), name: playerName, stat: String(yards) }] },
+          { name: "INT", athletes: [] },
+        ],
+      },
+      {
+        name: "defensive",
+        types: [
+          { name: "TOT", athletes: [] },
+          { name: "SACKS", athletes: [] },
+          { name: "TFL", athletes: [] },
+          { name: "PD", athletes: [] },
+          { name: "TD", athletes: [] },
+        ],
+      },
+      { name: "fumbles", types: [{ name: "LOST", athletes: [] }] },
+    ],
+  });
+  return {
+    id,
+    teams: [
+      team("Home", "home", 10, "Home QB", 123),
+      team("Away", "away", 20, "Away QB", 99),
+    ],
+  };
+}
+
+function cfbdScheduleGame(id, week = 3) {
+  return {
+    id,
+    season: 2026,
+    week,
+    seasonType: "regular",
+    startDate: "2026-09-19T18:00:00Z",
+    homeId: 194,
+    awayId: 130,
+    homeTeam: "Home",
+    awayTeam: "Away",
+    homePoints: 20,
+    awayPoints: 10,
+    completed: true,
+  };
+}
+
+test("weekly scoreboard fetches one CFBD regular-season schedule response", async () => {
   let calls = 0;
   const request = async url => {
     calls += 1;
     assert.equal(String(url), "/api/cfb/weekly-scoreboard?week=5");
-    if (calls === 1) return new Response("rate limited", { status: 403 });
-    return Response.json({ week: 5, games: [{ id: 505 }] });
+    return Response.json([cfbdScheduleGame(505, 5)]);
   };
   const board = await fetchCfbWeeklyScoreboard(5, request);
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
   assert.equal(board.week, 5);
-  assert.deepEqual(board.games, [{ id: 505 }]);
+  assert.equal(board.games.length, 1);
+  assert.equal(board.games[0].id, 505);
+  await assert.rejects(fetchCfbWeeklyScoreboard(17, request), /Invalid/);
+  assert.equal(calls, 1);
 });
 
-test("weekly player stats fetch one streamed summary and one history record set per game", async () => {
+test("weekly player stats use one CFBD feed and one batched history lookup", async () => {
   const calls = [];
-  let active = 0, maximum = 0;
+  const games = Array.from({ length: 11 }, (_, index) => scheduleGame(100 + index));
+  const rawGames = games.map(game => cfbdPlayerGame(game.id));
   const request = async url => {
     const value = String(url);
     calls.push(value);
-    active++;
-    maximum = Math.max(maximum, active);
-    await new Promise(resolve => setTimeout(resolve, 3));
-    active--;
     const parsed = new URL(value, "https://hub.test");
-    if (parsed.pathname === "/api/cfb/weekly-summary") {
-      const id = Number(parsed.searchParams.get("gameId"));
-      return Response.json(summary({ id, week: 5 }));
+    if (parsed.pathname === "/api/cfb/weekly-players") {
+      assert.equal(parsed.searchParams.get("week"), "5");
+      return Response.json(rawGames);
     }
     if (parsed.pathname === "/api/cfb/weekly-history") {
-      const gameId = parsed.searchParams.get("gameId");
-      return Response.json([{
-        player_id: "10", game_id: gameId, team_id: "194", season: 2026, week: 5,
+      assert.equal(parsed.searchParams.get("gameIds"), games.map(game => game.id).join(","));
+      return Response.json(games.map(game => ({
+        player_id: "10", game_id: String(game.id), team_id: "194", season: 2026, week: 5,
         season_type: "regular", category: "passing", previous_high: 100,
         complete: true, reason: null, revision: 1,
         captured_at: "2026-10-01T00:00:00Z", source: "CFBD"
-      }]);
+      })));
     }
     throw new Error("Unexpected route: " + parsed.pathname);
   };
-  const games = Array.from({ length: 11 }, (_, index) => ({
-    id: 100 + index,
-    startDate: `2026-10-${String(index + 1).padStart(2, "0")}T18:00:00Z`,
-    homeTeamId: 194, awayTeamId: 130, completed: true
-  }));
+
   const rows = await fetchCfbWeeklyPlayerStats(games, 5, request);
-  const summaryCalls = calls.filter(url => url.includes("/api/cfb/weekly-summary"));
-  const historyCalls = calls.filter(url => url.includes("/api/cfb/weekly-history"));
-  assert.equal(summaryCalls.length, games.length);
-  assert.equal(historyCalls.length, games.length);
-  assert.ok(maximum > 1 && maximum <= 8, `observed concurrency ${maximum}`);
-  assert.ok(summaryCalls.every(url => new URL(url, "https://hub.test").searchParams.get("week") === "5"));
+  assert.equal(calls.length, 2);
+  assert.ok(calls.some(url => url.includes("/api/cfb/weekly-players")));
+  assert.ok(calls.some(url => url.includes("/api/cfb/weekly-history")));
   assert.equal(rows.length, games.length * 14);
+
   for (const game of games) {
     const gameRows = rows.filter(row => row.gameId === game.id);
     const playerRows = gameRows.filter(row => row.playerId !== undefined);
@@ -128,59 +162,53 @@ test("weekly player stats fetch one streamed summary and one history record set 
   }
 });
 
-test("weekly team requests fetch one summary per game and merge game/team identities", async () => {
+test("weekly team view uses one CFBD schedule and one weekly player-stat feed", async () => {
   const calls = [];
+  const schedule = [cfbdScheduleGame(301), cfbdScheduleGame(302)];
+  const players = schedule.map(game => cfbdPlayerGame(game.id));
   const request = async url => {
     const value = String(url);
     calls.push(value);
     const parsed = new URL(value, "https://hub.test");
-    if (parsed.pathname === "/api/cfb/weekly-scoreboard") {
-      return Response.json({ week: 3, games: [
-        { id: 301, startDate: "2026-09-19T18:00:00Z", homeTeamId: 194, awayTeamId: 130, completed: true },
-        { id: 302, startDate: "2026-09-19T20:00:00Z", homeTeamId: 194, awayTeamId: 130, completed: true }
-      ] });
-    }
-    if (parsed.pathname === "/api/cfb/weekly-summary") {
-      const id = Number(parsed.searchParams.get("gameId"));
-      return Response.json(summary({ id, week: 3 }));
-    }
+    if (parsed.pathname === "/api/cfb/weekly-scoreboard") return Response.json(schedule);
+    if (parsed.pathname === "/api/cfb/weekly-players") return Response.json(players);
     throw new Error("Unexpected route: " + parsed.pathname);
   };
   const result = await fetchCfbWeeklyTeamStats(3, request);
-  assert.equal(calls[0], "/api/cfb/weekly-scoreboard?week=3");
-  assert.equal(calls.filter(url => url.includes("/api/cfb/weekly-summary")).length, 2);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   assert.equal(result.games, 2);
   assert.equal(result.rows.length, 2);
   assert.equal(result.week, 3);
 });
 
-test("Week 7 keeps its retained team snapshot and does not fan out to game summaries", async () => {
+test("Week 7 uses its retained static team snapshot without upstream requests", async () => {
   const calls = [];
   const snapshot = { season: 2026, week: 7, games: 55, rows: [], complete: false, snapshot: true };
   const request = async url => {
     calls.push(String(url));
-    if (String(url) === "/api/cfb/weekly-scoreboard?week=7") return Response.json({ week: 7, games: [] });
     if (String(url) === "/cfb-team-week7-2026.json") return Response.json(snapshot);
     throw new Error("Unexpected route: " + String(url));
   };
   const result = await fetchCfbWeeklyTeamStats(7, request);
-  assert.deepEqual(calls, ["/api/cfb/weekly-scoreboard?week=7", "/cfb-team-week7-2026.json"]);
+  assert.deepEqual(calls, ["/cfb-team-week7-2026.json"]);
   assert.equal(result.snapshot, true);
+  assert.equal(result.refreshable, false);
 });
 
-test("invalid weeks, malformed game identities and mismatched ESPN summaries fail closed", async () => {
+test("invalid weeks, duplicate game IDs and missing completed-game stats fail closed", async () => {
   let calls = 0;
   const request = async url => {
-    calls++;
+    calls += 1;
     const parsed = new URL(String(url), "https://hub.test");
-    return Response.json(summary({ id: Number(parsed.searchParams.get("gameId")), week: 3 }));
+    if (parsed.pathname === "/api/cfb/weekly-players") return Response.json([]);
+    if (parsed.pathname === "/api/cfb/weekly-history") return Response.json([]);
+    throw new Error("Unexpected route: " + parsed.pathname);
   };
   await assert.rejects(fetchCfbWeeklyTeamStats(0, request), /Invalid/);
-  await assert.rejects(fetchCfbWeeklyPlayerStats([{ id: 1, startDate: "2026-09-01T00:00:00Z" }], 15, request), /Invalid/);
-  await assert.rejects(fetchCfbWeeklyPlayerStats([{ id: 1, startDate: "bad", homeTeamId: 194, awayTeamId: 130 }], 2, request), /invalid/);
-  await assert.rejects(fetchCfbWeeklyPlayerStats([{ id: 1, startDate: "2026-09-12T18:00:00Z", homeTeamId: 194, awayTeamId: 130 }], 2, request), /does not match/);
-  assert.equal(calls, 1);
+  await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1)], 15, request), /Invalid/);
+  await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1), scheduleGame(1)], 2, request), /duplicated/);
+  await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1)], 2, request), /missing completed game/);
+  assert.equal(calls, 2);
 });
 
 test("merging rejects duplicate team/game observations", () => {
