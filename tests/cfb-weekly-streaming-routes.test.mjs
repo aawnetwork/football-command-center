@@ -36,6 +36,13 @@ test("regular weekly scoreboard streams CFBD schedule data using the existing se
     assert.equal(requested.searchParams.get("classification"), "fbs");
     assert.equal(new Headers(init.headers).get("authorization"), "Bearer test-cfbd-token");
 
+    const weekZero = await GET(new Request("https://hub.test/api/cfb/weekly-scoreboard?week=0"));
+    assert.equal(weekZero.status, 200);
+    assert.equal(requested.searchParams.get("week"), "1");
+    const weekOne = await GET(new Request("https://hub.test/api/cfb/weekly-scoreboard?week=1"));
+    assert.equal(weekOne.status, 200);
+    assert.equal(requested.searchParams.get("week"), "1");
+
     const bowl = await GET(new Request("https://hub.test/api/cfb/weekly-scoreboard?week=15"));
     assert.equal(bowl.status, 200);
     assert.equal(requested.origin, "https://site.api.espn.com");
@@ -89,6 +96,10 @@ test("regular weekly player route streams one authenticated CFBD weekly feed", a
     assert.equal(requested.searchParams.get("seasonType"), "regular");
     assert.equal(requested.searchParams.get("classification"), "fbs");
     assert.equal(new Headers(init.headers).get("authorization"), "Bearer test-cfbd-token");
+
+    const weekZero = await GET(new Request("https://hub.test/api/cfb/weekly-players?week=0"));
+    assert.equal(weekZero.status, 200);
+    assert.equal(requested.searchParams.get("week"), "1");
 
     let calls = 0;
     globalThis.fetch = async () => { calls++; throw new Error("invalid week must not fetch"); };
@@ -165,6 +176,10 @@ test("regular weekly team route streams exact CFBD team boxscores", async () => 
     assert.equal(requested.searchParams.get("seasonType"), "regular");
     assert.equal(requested.searchParams.get("classification"), "fbs");
     assert.equal(new Headers(init.headers).get("authorization"), "Bearer test-cfbd-token");
+
+    const weekZero = await GET(new Request("https://hub.test/api/cfb/weekly-teams?week=0"));
+    assert.equal(weekZero.status, 200);
+    assert.equal(requested.searchParams.get("week"), "1");
 
     let calls = 0;
     globalThis.fetch = async () => { calls++; throw new Error("invalid week must not fetch"); };
