@@ -84,6 +84,26 @@ function cfbdPlayerGame(id) {
   };
 }
 
+function cfbdTeamGame(id) {
+  return {
+    id,
+    teams: [
+      { teamId: 194, team: "Home", homeAway: "home", points: 20, stats: [
+        { category: "totalYards", stat: "200" },
+        { category: "netPassingYards", stat: "123" },
+        { category: "rushingYards", stat: "77" },
+        { category: "turnovers", stat: "0" },
+      ] },
+      { teamId: 130, team: "Away", homeAway: "away", points: 10, stats: [
+        { category: "totalYards", stat: "149" },
+        { category: "netPassingYards", stat: "99" },
+        { category: "rushingYards", stat: "50" },
+        { category: "turnovers", stat: "0" },
+      ] },
+    ],
+  };
+}
+
 function cfbdScheduleGame(id, week = 3) {
   return {
     id,
@@ -121,6 +141,7 @@ test("weekly player stats use one CFBD feed and one batched history lookup", asy
   const calls = [];
   const games = Array.from({ length: 11 }, (_, index) => scheduleGame(100 + index));
   const rawGames = games.map(game => cfbdPlayerGame(game.id));
+  const rawTeamGames = games.map(game => cfbdTeamGame(game.id));
   const request = async url => {
     const value = String(url);
     calls.push(value);
@@ -128,6 +149,10 @@ test("weekly player stats use one CFBD feed and one batched history lookup", asy
     if (parsed.pathname === "/api/cfb/weekly-players") {
       assert.equal(parsed.searchParams.get("week"), "5");
       return Response.json(rawGames);
+    }
+    if (parsed.pathname === "/api/cfb/weekly-teams") {
+      assert.equal(parsed.searchParams.get("week"), "5");
+      return Response.json(rawTeamGames);
     }
     if (parsed.pathname === "/api/cfb/weekly-history") {
       assert.equal(parsed.searchParams.get("gameIds"), games.map(game => game.id).join(","));
@@ -142,8 +167,9 @@ test("weekly player stats use one CFBD feed and one batched history lookup", asy
   };
 
   const rows = await fetchCfbWeeklyPlayerStats(games, 5, request);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.ok(calls.some(url => url.includes("/api/cfb/weekly-players")));
+  assert.ok(calls.some(url => url.includes("/api/cfb/weekly-teams")));
   assert.ok(calls.some(url => url.includes("/api/cfb/weekly-history")));
   assert.equal(rows.length, games.length * 14);
 
@@ -166,16 +192,18 @@ test("weekly team view uses one CFBD schedule and one weekly player-stat feed", 
   const calls = [];
   const schedule = [cfbdScheduleGame(301), cfbdScheduleGame(302)];
   const players = schedule.map(game => cfbdPlayerGame(game.id));
+  const teamStats = schedule.map(game => cfbdTeamGame(game.id));
   const request = async url => {
     const value = String(url);
     calls.push(value);
     const parsed = new URL(value, "https://hub.test");
     if (parsed.pathname === "/api/cfb/weekly-scoreboard") return Response.json(schedule);
     if (parsed.pathname === "/api/cfb/weekly-players") return Response.json(players);
+    if (parsed.pathname === "/api/cfb/weekly-teams") return Response.json(teamStats);
     throw new Error("Unexpected route: " + parsed.pathname);
   };
   const result = await fetchCfbWeeklyTeamStats(3, request);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.equal(result.games, 2);
   assert.equal(result.rows.length, 2);
   assert.equal(result.week, 3);
@@ -201,6 +229,7 @@ test("invalid weeks, duplicate game IDs and missing completed-game stats fail cl
     calls += 1;
     const parsed = new URL(String(url), "https://hub.test");
     if (parsed.pathname === "/api/cfb/weekly-players") return Response.json([]);
+    if (parsed.pathname === "/api/cfb/weekly-teams") return Response.json([]);
     if (parsed.pathname === "/api/cfb/weekly-history") return Response.json([]);
     throw new Error("Unexpected route: " + parsed.pathname);
   };
@@ -208,7 +237,7 @@ test("invalid weeks, duplicate game IDs and missing completed-game stats fail cl
   await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1)], 15, request), /Invalid/);
   await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1), scheduleGame(1)], 2, request), /duplicated/);
   await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1)], 2, request), /missing completed game/);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 });
 
 test("merging rejects duplicate team/game observations", () => {
