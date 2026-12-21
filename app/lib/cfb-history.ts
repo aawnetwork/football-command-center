@@ -34,7 +34,7 @@ const ALLOWED_HISTORY_SOURCES = new Set([
 function validCapturedAt(value: unknown): value is string {
  if (typeof value !== 'string') return false;
  if (Number.isFinite(Date.parse(value))) return true;
- const match = /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z$/.exec(value);
+ const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(value);
  if (!match) return false;
  const [, year, month, day, hour, minute, second] = match;
  const parts = [year, month, day, hour, minute, second].map(Number);
