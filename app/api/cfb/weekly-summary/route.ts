@@ -11,8 +11,8 @@ export async function GET(request: Request) {
   const completed = params.get("completed") === "true";
 
   if (
-    !gameId || !/^[1-9]\\d*$/.test(gameId) ||
-    !week || !/^\\d+$/.test(week) || Number(week) > 14 ||
+    !gameId || !/^[1-9]\d*$/.test(gameId) ||
+    !week || !/^\d+$/.test(week) || Number(week) > 14 ||
     !date || !Number.isFinite(Date.parse(date))
   ) {
     return Response.json({ error: "A valid 2026 CFB game, week and kickoff date are required." }, { status: 400 });
