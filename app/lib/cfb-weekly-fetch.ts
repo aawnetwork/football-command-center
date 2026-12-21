@@ -566,6 +566,12 @@ export async function fetchCfbWeeklyTeamStats(
   if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 0 || selectedWeek > 16) {
     throw new Error("Scoreboard did not identify a valid CFB week.");
   }
+  if (selectedWeek === 7) {
+    return {
+      ...(await json<WeeklyTeams>(request, "/cfb-team-week7-2026.json", signal)),
+      refreshable: false,
+    };
+  }
   if (selectedWeek >= 15) {
     const postseason = await json<WeeklyTeams>(request, "/api/player-stats?view=teams&week=" + selectedWeek, signal);
     return {
