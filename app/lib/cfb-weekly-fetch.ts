@@ -21,6 +21,10 @@ type Summary = {
     competitions?: any[];
   };
   boxscore?: {
+    teams?: {
+      team?: { id?: string };
+      statistics?: { name?: string; displayValue?: string }[];
+    }[];
     players?: {
       team?: { id?: string; displayName?: string; shortDisplayName?: string };
       statistics?: {
@@ -159,6 +163,7 @@ function playerStatsFromSummary(
   const completed = competition?.status?.type?.completed === true;
   const history = indexHistory(facts);
   const output: PlayerStat[] = [];
+  const teamStats: PlayerStat[] = [];
 
   for (const teamBox of summary.boxscore?.players ?? []) {
     const teamId = String(teamBox.team?.id ?? "");
@@ -170,6 +175,46 @@ function playerStatsFromSummary(
       competition?.status?.type?.state === "in" &&
       competition?.status?.type?.completed !== true &&
       competitors.filter((team: any) => String(team.team?.id) === teamId).length === 1;
+
+    const teamBoxes = summary.boxscore?.teams ?? [];
+    const ownBox = teamBoxes.find((box: any) => String(box.team?.id) === teamId);
+    const otherBox = teamBoxes.find((box: any) => String(box.team?.id) !== teamId);
+    const turnovers = (box: any) => {
+      const value = box?.statistics?.find((stat: any) => stat.name === "turnovers")?.displayValue;
+      return value == null || value === "" ? NaN : Number(value);
+    };
+    if (Number.isFinite(turnovers(ownBox)) && Number.isFinite(turnovers(otherBox))) {
+      teamStats.push({
+        team: teamName,
+        category: "defensive",
+        stat: "MARGIN",
+        value: turnovers(otherBox) - turnovers(ownBox),
+        gameId: game.id,
+        opponent,
+      } as PlayerStat);
+    }
+
+    const defensiveStats = (teamBox.statistics ?? []).find(
+      (category: any) => category.name?.toLowerCase() === "defensive"
+    );
+    if (defensiveStats?.totals) {
+      const labels = defensiveStats.labels ?? [];
+      const totals = defensiveStats.totals;
+      for (let index = 0; index < totals.length; index++) {
+        const label = labels[index];
+        if (!["TOT", "SACKS", "TFL", "PD", "TD"].includes(label)) continue;
+        const numericValue = Number(String(totals[index]).replace(/,/g, "").replace(/[^0-9.-]/g, ""));
+        if (!Number.isFinite(numericValue)) continue;
+        teamStats.push({
+          team: teamName,
+          category: "defensive",
+          stat: label,
+          value: numericValue,
+          gameId: game.id,
+          opponent,
+        } as PlayerStat);
+      }
+    }
 
     for (const category of teamBox.statistics ?? []) {
       const categoryName = String(category.name ?? "").toLowerCase();
@@ -237,7 +282,7 @@ function playerStatsFromSummary(
     }
   }
 
-  return output;
+  return [...output, ...teamStats];
 }
 
 /** Fetch one ESPN summary per game; browser-side parsing keeps the Worker under its CPU ceiling. */
