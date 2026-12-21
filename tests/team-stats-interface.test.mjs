@@ -82,8 +82,10 @@ test('CFB Season uses at most two category requests concurrently and isolates fa
 });
 test('Team checks preserve user-owned state, reject overlapping work and ignore cancelled/late responses',async()=>{
  let resolve,calls=0,timer,checked=0,cleared=0;const saved={group:'Defense',conference:'1',search:'Ohio',metric:'sacks'};
- const stop=startTeamChecks({load:()=>{calls++;return new Promise(r=>resolve=r);},clear:()=>cleared++,success:()=>checked++,failure:()=>assert.fail('failure'),checking(){},setTimer:(fn,delay)=>{assert.equal(delay,30000);timer=fn;return 1;},clearTimer(){},now:()=>100});
- await new Promise(r=>setImmediate(r));assert.equal(cleared,1);await timer();assert.equal(calls,1);resolve({});await new Promise(r=>setImmediate(r));assert.equal(checked,1);const work=timer();assert.equal(calls,2);stop();resolve({});await work;assert.equal(checked,1);assert.deepEqual(saved,{group:'Defense',conference:'1',search:'Ohio',metric:'sacks'});
+ const stop=startTeamChecks({load:()=>{calls++;return new Promise(r=>resolve=r);},clear:()=>cleared++,success:()=>checked++,failure:()=>assert.fail('failure'),checking(){},setTimer:(fn,delay)=>{assert.equal(delay,30000);timer=fn;return 1;},clearTimer(){cleared++;},now:()=>100});
+ await new Promise(r=>setImmediate(r));assert.equal(cleared,1);assert.equal(calls,1);assert.equal(timer,undefined);
+ resolve({});await new Promise(r=>setImmediate(r));assert.equal(checked,1);assert.equal(typeof timer,'function');
+ const work=timer();assert.equal(calls,2);stop();resolve({});await work;assert.equal(checked,1);assert.equal(cleared,2);assert.deepEqual(saved,{group:'Defense',conference:'1',search:'Ohio',metric:'sacks'});
 });
 test('failed checks retry without poisoning the next successful response',async()=>{
  let timer,fail=true,errors=0,success=0;const stop=startTeamChecks({load:async()=>{if(fail)throw Error('offline');return {};},clear(){},success:()=>success++,failure:()=>errors++,checking(){},setTimer:fn=>{timer=fn;return 1;},clearTimer(){}});
