@@ -44,7 +44,7 @@ export async function GET(request: Request) {
   if (
     gameIds.length < 1 ||
     gameIds.length > 200 ||
-    gameIds.some(gameId => !/^[1-9]\\d*$/.test(gameId))
+    gameIds.some(gameId => !/^[1-9]\d*$/.test(gameId))
   ) {
     return Response.json({ error: "The CFB game ID list is invalid." }, { status: 400 });
   }
