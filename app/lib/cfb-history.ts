@@ -42,21 +42,26 @@ function validCapturedAt(value: unknown): value is string {
  return date.getUTCFullYear()===parts[0] && date.getUTCMonth()===parts[1]-1 && date.getUTCDate()===parts[2] && date.getUTCHours()===parts[3] && date.getUTCMinutes()===parts[4] && date.getUTCSeconds()===parts[5];
 }
 
-export async function loadCfbPreviousHighs(gameIds: string[]): Promise<PreviousHigh[]> {
+export type CfbHistoryRuntimeConfig = { supabaseUrl?: string; supabaseReadKey?: string };
+
+export async function loadCfbPreviousHighs(gameIds: string[], runtime: CfbHistoryRuntimeConfig = {}): Promise<PreviousHigh[]> {
  if(!gameIds.length||gameIds.length>200||gameIds.some(x=>!/^\d+$/.test(x)))return [];
- const url=process.env.SUPABASE_URL??process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_POLL_READ_KEY;
+ const url=runtime.supabaseUrl??process.env.SUPABASE_URL??process.env.NEXT_PUBLIC_SUPABASE_URL;
+ const key=runtime.supabaseReadKey??process.env.SUPABASE_POLL_READ_KEY;
+ if(!url||!key||!url.startsWith('https://')) { console.warn('[cfb-history] Supabase runtime configuration unavailable.'); return []; }
  if(!url||!key||!url.startsWith('https://'))return [];
  if(!key.startsWith('sb_publishable_')){
   let role;try{role=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString()).role;}catch{return [];}
   if(role!=='anon')return [];
  }
  try{
-  const r=await fetch(`${url}/rest/v1/rpc/ur_read_cfb_player_highs`,{method:'POST',body:JSON.stringify({p_game_ids:[...new Set(gameIds)]}),cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',apikey:key,...(key.startsWith('eyJ')?{Authorization:`Bearer ${key}`}:{})},signal:AbortSignal.timeout(3000)});
-  if(!r.ok)return [];const data=await r.json();
+  const r=await fetch(`${url}/rest/v1/rpc/ur_read_cfb_player_highs`,{method:'POST',body:JSON.stringify({p_game_ids:[...new Set(gameIds)]}),cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',apikey:key,Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(5000)});
+  if(!r.ok) { console.warn('[cfb-history] Supabase RPC rejected the preview request.', { status: r.status }); return []; }
+  const data=await r.json();
   if(!data||!Number.isSafeInteger(data.version)||data.version<1||!Array.isArray(data.records))return [];
   const allowed=['player_id','game_id','team_id','season','week','season_type','category','previous_high','complete','reason','revision','captured_at','source'];
   if(data.records.some((x:Record<string,unknown>)=>!x||Object.keys(x).sort().join()!==[...allowed].sort().join()||typeof x.source!=='string'||!ALLOWED_HISTORY_SOURCES.has(x.source)||!validCapturedAt(x.captured_at)))return [];
   if(data.records.some((x:PreviousHigh)=>!gameIds.includes(x.game_id)))return [];
   return data.records;
- }catch{return [];}// History availability must never break live ESPN statistics.
+ }catch(error){ console.error('[cfb-history] Supabase history request failed.', error instanceof Error ? error.name : 'unknown'); return []; }// History availability must never break live ESPN statistics.
 }
