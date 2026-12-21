@@ -544,7 +544,7 @@ export async function fetchCfbWeeklyTeamStats(
   request: Fetcher = fetch,
   signal?: AbortSignal
 ): Promise<WeeklyTeams> {
-  if (week === 0 || (week !== null && (!Number.isSafeInteger(week) || week < 1 || week > 14))) {
+  if (week !== null && (!Number.isSafeInteger(week) || week < 0 || week > 14)) {
     throw new Error("Invalid 2026 CFB team week.");
   }
 
@@ -558,7 +558,7 @@ export async function fetchCfbWeeklyTeamStats(
 
   const schedule = await fetchCfbWeeklyScoreboard(week, request, signal);
   const selectedWeek = week ?? schedule.week ?? null;
-  if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 1 || selectedWeek > 14) {
+  if (!Number.isSafeInteger(selectedWeek) || selectedWeek === null || selectedWeek < 0 || selectedWeek > 14) {
     throw new Error("CFBD did not identify a valid CFB regular-season week.");
   }
 
