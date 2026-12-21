@@ -27,7 +27,7 @@ source = source
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
 }).outputText;
-const { fetchCfbWeeklyPlayerStats, fetchCfbWeeklyTeamStats, mergeCfbWeeklyTeams } =
+const { fetchCfbWeeklyPlayerStats, fetchCfbWeeklyTeamStats, fetchCfbWeeklyScoreboard, mergeCfbWeeklyTeams } =
   await import(moduleUrl(js));
 
 function summary({ id, week }) {
@@ -59,6 +59,20 @@ function summary({ id, week }) {
     }
   };
 }
+
+test("weekly scoreboard retries a transient ESPN 403 before normalizing in the browser", async () => {
+  let calls = 0;
+  const request = async url => {
+    calls += 1;
+    assert.equal(String(url), "/api/cfb/weekly-scoreboard?week=5");
+    if (calls === 1) return new Response("rate limited", { status: 403 });
+    return Response.json({ week: 5, games: [{ id: 505 }] });
+  };
+  const board = await fetchCfbWeeklyScoreboard(5, request);
+  assert.equal(calls, 2);
+  assert.equal(board.week, 5);
+  assert.deepEqual(board.games, [{ id: 505 }]);
+});
 
 test("weekly player stats fetch one streamed summary and one history record set per game", async () => {
   const calls = [];
