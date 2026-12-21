@@ -1,4 +1,5 @@
-import { loadCfbPreviousHighs, type PreviousHigh } from "../../../lib/cfb-history";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { loadCfbPreviousHighs, type CfbHistoryRuntimeConfig, type PreviousHigh } from "../../../lib/cfb-history";
 
 export const revalidate = 0;
 
@@ -7,13 +8,13 @@ const historyCache = new Map<string, {
   promise: Promise<PreviousHigh[]>;
 }>();
 
-function loadHistory(gameIds: string[]): Promise<PreviousHigh[]> {
+function loadHistory(gameIds: string[], runtime: CfbHistoryRuntimeConfig): Promise<PreviousHigh[]> {
   const key = [...gameIds].sort().join(",");
   const now = Date.now();
   const cached = historyCache.get(key);
   if (cached && cached.expiresAt > now) return cached.promise;
 
-  const promise = loadCfbPreviousHighs(gameIds);
+  const promise = loadCfbPreviousHighs(gameIds, runtime);
   const entry = { expiresAt: now + 300_000, promise };
   historyCache.set(key, entry);
 
@@ -49,7 +50,13 @@ export async function GET(request: Request) {
     return Response.json({ error: "The CFB game ID list is invalid." }, { status: 400 });
   }
 
-  const records = await loadHistory(gameIds);
+  const { env } = getCloudflareContext();
+  const workerEnv = env as unknown as Record<string, unknown>;
+  const runtime: CfbHistoryRuntimeConfig = {
+    supabaseUrl: typeof workerEnv.SUPABASE_URL === "string" ? workerEnv.SUPABASE_URL : undefined,
+    supabaseReadKey: typeof workerEnv.SUPABASE_POLL_READ_KEY === "string" ? workerEnv.SUPABASE_POLL_READ_KEY : undefined,
+  };
+  const records = await loadHistory(gameIds, runtime);
   return Response.json(records, {
     headers: {
       "Cache-Control": records.length ? "public, max-age=60, s-maxage=300" : "no-store",
