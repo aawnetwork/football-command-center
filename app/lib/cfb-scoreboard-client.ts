@@ -26,22 +26,29 @@ function normalizeCfbdScoreboard(
   const displayTeams = (teamDisplay as any).teams ?? {};
   const now = Date.now();
   const games: Game[] = data
-    .filter((game: any) =>
-      game?.season === 2026 &&
-      game?.seasonType === "regular" &&
-      game?.week === requestedWeek &&
-      Number.isSafeInteger(Number(game?.id)) &&
-      Number(game.id) > 0 &&
-      Number.isSafeInteger(Number(game?.homeId)) &&
-      Number(game.homeId) > 0 &&
-      Number.isSafeInteger(Number(game?.awayId)) &&
-      Number(game.awayId) > 0 &&
-      String(game.homeId) !== String(game.awayId) &&
-      typeof game?.startDate === "string" &&
-      Number.isFinite(Date.parse(game.startDate)) &&
-      typeof game?.homeTeam === "string" &&
-      typeof game?.awayTeam === "string"
-    )
+    .filter((game: any) => {
+      const kickoffMs = typeof game?.startDate === "string" ? Date.parse(game.startDate) : NaN;
+      const weekMatches = requestedWeek === 0
+        ? (game?.week === 0 || game?.week === 1) && kickoffMs < Date.parse(WEEK_ZERO_2026_CUTOFF)
+        : requestedWeek === 1
+          ? game?.week === 1 && kickoffMs >= Date.parse(WEEK_ZERO_2026_CUTOFF)
+          : game?.week === requestedWeek;
+      return (
+        game?.season === 2026 &&
+        game?.seasonType === "regular" &&
+        weekMatches &&
+        Number.isSafeInteger(Number(game?.id)) &&
+        Number(game.id) > 0 &&
+        Number.isSafeInteger(Number(game?.homeId)) &&
+        Number(game.homeId) > 0 &&
+        Number.isSafeInteger(Number(game?.awayId)) &&
+        Number(game.awayId) > 0 &&
+        String(game.homeId) !== String(game.awayId) &&
+        Number.isFinite(kickoffMs) &&
+        typeof game?.homeTeam === "string" &&
+        typeof game?.awayTeam === "string"
+      );
+    })
     .map((game: any) => {
       const id = Number(game.id);
       const homeTeamId = String(game.homeId);
