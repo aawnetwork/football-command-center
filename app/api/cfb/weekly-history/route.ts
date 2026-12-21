@@ -34,7 +34,7 @@ function loadHistory(gameId: string): Promise<PreviousHigh[]> {
 
 export async function GET(request: Request) {
   const gameId = new URL(request.url).searchParams.get("gameId");
-  if (!gameId || !/^[1-9]\\d*$/.test(gameId)) {
+  if (!gameId || !/^[1-9]\d*$/.test(gameId)) {
     return Response.json({ error: "A valid CFB game ID is required." }, { status: 400 });
   }
 
