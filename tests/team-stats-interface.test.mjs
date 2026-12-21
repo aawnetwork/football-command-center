@@ -72,10 +72,11 @@ test('request selection is bounded, Current Week stays automatic and malformed p
  for(const [league,mode,week,match] of [['NFL','weekly','','/api/nfl/team-stats?mode=weekly'],['NFL','season','7','/api/nfl/team-stats?mode=season'],['CFB','weekly','','/api/player-stats?view=teams&week=7']]){
   const calls=[];await loadTeamStats(league,mode,week,'Offense',async url=>{
    calls.push(url);
-   if(league==='CFB'&&url==='/api/scoreboard')return Response.json({week:7,games:[]});
-   return Response.json(league==='CFB'?weekData():mode==='weekly'?weeklyNfl():{season:2026,mode:'season',week:null,stats:[]});
+   if(league==='CFB'&&url==='/api/cfb/weekly-scoreboard')return Response.json({week:{number:7},season:{year:2026,type:2},events:[]});
+   if(league==='CFB'&&url==='/cfb-team-week7-2026.json')return Response.json(weekData());
+   return Response.json(mode==='weekly'?weeklyNfl():{season:2026,mode:'season',week:null,stats:[]});
   });
-  assert.deepEqual(calls,league==='CFB'?['/api/scoreboard',match]:[match]);
+  assert.deepEqual(calls,league==='CFB'?['/api/cfb/weekly-scoreboard','/cfb-team-week7-2026.json']:[match]);
  }
  await assert.rejects(loadTeamStats('NFL','weekly','3','Offense',async()=>Response.json(weeklyNfl())),/period/);assert.throws(()=>cfbWeeklyData({...weekData(),season:2025},'',teamColumns('CFB','weekly','Offense')),/period/);
 });
