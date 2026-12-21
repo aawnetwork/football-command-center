@@ -94,7 +94,7 @@ async function loadPlayerStats(request: Request) {
           { status: 400 }
         );
       }
-      summaries = await Promise.all(events.map(async (event: any) => {
+      const summaryResults = await Promise.all(events.map(async (event: any) => {
         const eventGameId = Number(event.id);
         if (!eventGameId) return null;
         try {
@@ -103,7 +103,7 @@ async function loadPlayerStats(request: Request) {
           return { gameId: eventGameId, summary: await response.json() };
         } catch { return null; }
       })) as ({ gameId: number; summary: any } | null)[];
-      summaries = summaries.filter((result): result is { gameId: number; summary: any } => result !== null);
+      summaries = summaryResults.filter((result): result is { gameId: number; summary: any } => result !== null);
     }
 
     const selectedScoreboard = { ...scoreboard, events };
