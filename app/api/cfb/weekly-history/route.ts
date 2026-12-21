@@ -7,24 +7,25 @@ const historyCache = new Map<string, {
   promise: Promise<PreviousHigh[]>;
 }>();
 
-function loadHistory(gameId: string): Promise<PreviousHigh[]> {
+function loadHistory(gameIds: string[]): Promise<PreviousHigh[]> {
+  const key = [...gameIds].sort().join(",");
   const now = Date.now();
-  const cached = historyCache.get(gameId);
+  const cached = historyCache.get(key);
   if (cached && cached.expiresAt > now) return cached.promise;
 
-  const promise = loadCfbPreviousHighs([gameId]);
+  const promise = loadCfbPreviousHighs(gameIds);
   const entry = { expiresAt: now + 300_000, promise };
-  historyCache.set(gameId, entry);
+  historyCache.set(key, entry);
 
   void promise.then(records => {
-    if (historyCache.get(gameId)?.promise === promise) {
+    if (historyCache.get(key)?.promise === promise) {
       entry.expiresAt = Date.now() + (records.length ? 300_000 : 30_000);
     }
   }).catch(() => {
-    if (historyCache.get(gameId)?.promise === promise) historyCache.delete(gameId);
+    if (historyCache.get(key)?.promise === promise) historyCache.delete(key);
   });
 
-  if (historyCache.size > 64) {
+  if (historyCache.size > 16) {
     const oldest = historyCache.keys().next().value;
     if (oldest) historyCache.delete(oldest);
   }
@@ -33,12 +34,22 @@ function loadHistory(gameId: string): Promise<PreviousHigh[]> {
 }
 
 export async function GET(request: Request) {
-  const gameId = new URL(request.url).searchParams.get("gameId");
-  if (!gameId || !/^[1-9]\d*$/.test(gameId)) {
-    return Response.json({ error: "A valid CFB game ID is required." }, { status: 400 });
+  const params = new URL(request.url).searchParams;
+  const raw = params.getAll("gameIds");
+  if (raw.length !== 1 || !raw[0]) {
+    return Response.json({ error: "A comma-separated list of CFB game IDs is required." }, { status: 400 });
   }
 
-  const records = await loadHistory(gameId);
+  const gameIds = [...new Set(raw[0].split(",").map(value => value.trim()))];
+  if (
+    gameIds.length < 1 ||
+    gameIds.length > 200 ||
+    gameIds.some(gameId => !/^[1-9]\\d*$/.test(gameId))
+  ) {
+    return Response.json({ error: "The CFB game ID list is invalid." }, { status: 400 });
+  }
+
+  const records = await loadHistory(gameIds);
   return Response.json(records, {
     headers: {
       "Cache-Control": records.length ? "public, max-age=60, s-maxage=300" : "no-store",
