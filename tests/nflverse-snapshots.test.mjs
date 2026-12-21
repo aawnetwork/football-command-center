@@ -49,7 +49,7 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
   assert.ok(season.stats.every(row=>row.aaw_season_verified==='1'&&row.team_stat_source==='espn-team-boxscore-season'));
   assert.match(season.coverage,/through Week 6/);
   const unavailable=await teamRoute.GET(new Request('https://test/?mode=weekly&week=99'));
-  assert.equal(unavailable.status,503);assert.match((await unavailable.json()).error,/Weeks 1–6 remain available/);
+  assert.equal(unavailable.status,400);assert.match((await unavailable.json()).error,/Invalid NFL team week/);
   assert.equal(downloads,0,'retained team snapshots must not download player or team CSVs');
  }finally{globalThis.fetch=oldFetch;delete globalThis[key];}
 });
