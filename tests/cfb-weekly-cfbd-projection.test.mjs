@@ -78,9 +78,9 @@ test("CFBD weekly player data projects complete per-game team boxscore values", 
   const schedule = [{
     id: 401,
     season: 2026,
-    week: 3,
+    week: 1,
     seasonType: "regular",
-    startDate: "2026-09-19T18:00:00Z",
+    startDate: "2026-08-29T18:00:00Z",
     homeId: 194,
     awayId: 130,
     homeTeam: "Home",
@@ -99,15 +99,15 @@ test("CFBD weekly player data projects complete per-game team boxscore values", 
   const teamStats = [cfbdTeamBox(401)];
   const request = async url => {
     const path = String(url);
-    if (path === "/api/cfb/weekly-scoreboard?week=3") return Response.json(schedule);
-    if (path === "/api/cfb/weekly-players?week=3") return Response.json(players);
-    if (path === "/api/cfb/weekly-teams?week=3") return Response.json(teamStats);
+    if (path === "/api/cfb/weekly-scoreboard?week=0") return Response.json(schedule);
+    if (path === "/api/cfb/weekly-players?week=0") return Response.json(players);
+    if (path === "/api/cfb/weekly-teams?week=0") return Response.json(teamStats);
     throw new Error("Unexpected request: " + path);
   };
 
-  const result = await fetchCfbWeeklyTeamStats(3, request);
+  const result = await fetchCfbWeeklyTeamStats(0, request);
   assert.equal(result.season, 2026);
-  assert.equal(result.week, 3);
+  assert.equal(result.week, 0);
   assert.equal(result.games, 1);
   assert.equal(result.rows.length, 2);
   assert.equal(result.excludedNonFbs, 0);
