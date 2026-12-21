@@ -61,7 +61,7 @@ test("weekly stats game shard fetches exactly one summary and returns the origin
       category: "passing", stat: "YDS", value: 123, gameId: 102, opponent: "Away",
     });
     assert.deepEqual(calls, ["https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event=102"]);
-    assert.deepEqual(globalThis.__historyIds, ["102"]);
+    assert.deepEqual(globalThis.__historyIds, [102]);
   } finally {
     globalThis.fetch = original;
     delete globalThis.__historyIds;
