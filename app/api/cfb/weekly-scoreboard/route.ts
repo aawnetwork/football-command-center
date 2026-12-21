@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   if (week !== null) url.searchParams.set("week", week === "0" ? "1" : week);
 
   try {
-    const upstream = await fetch(url.toString(), { cache: "no-store", redirect: "error" });
+    const upstream = await fetch(url.toString(), { cache: "no-store" });
     if (!upstream.ok) {
       return Response.json(
         { error: "ESPN scoreboard request failed.", status: upstream.status },
