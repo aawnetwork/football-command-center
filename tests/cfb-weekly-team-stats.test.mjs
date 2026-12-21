@@ -104,3 +104,22 @@ test('FBS teams retain opponent allowances against FCS teams; unfinished games d
  const f=fixture(7,'2775');f.summary.header.competitions[0].competitors[1].score='7';const data=model(f);assert.equal(data.rows.length,1);assert.equal(data.rows[0].values['yards-allowed'],100);assert.equal(data.rows[0].values['scoring-defense'],7);
  const live=fixture();live.board.events[0].competitions[0].status.type={state:'in',completed:false};const row=model(live).rows[0];for(const key of ['yards-allowed','passing-defense','rushing-defense','scoring-defense'])assert.equal(row.values[key],null);
 });
+
+test('one-game team endpoint returns one validated FBS game without a scoreboard fan-out or history read',async()=>{
+ const f=fixture();let calls=0;const original=globalThis.fetch;
+ const source=(await readFile(new URL('../app/api/player-stats/route.ts',import.meta.url),'utf8'))
+  .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
+  .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};')
+  .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";','const createCfbPlayerStatsFlights=()=>((_request,load)=>load());')
+  .replace('import { isTeamPlaying } from "../../lib/gameday-status";','')
+  .replace('await import("../../lib/cfb-weekly-team-stats")',`await import(${JSON.stringify(helperUrl)})`);
+ globalThis.fetch=async input=>{calls++;assert.match(String(input),/summary\\?event=101$/);return Response.json(f.summary);};
+ try{
+  const {GET}=await import(compile(source));
+  const response=await GET(new Request('http://fixture/?view=teams&gameId=101&week=7&date=2026-10-17T18%3A00%3A00Z'));
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.week,7);assert.equal(data.games,1);assert.equal(data.rows.length,2);
+  assert.equal(calls,1);
+ }finally{globalThis.fetch=original;}
+});
