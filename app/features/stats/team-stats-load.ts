@@ -19,10 +19,23 @@ export async function loadTeamStats(league:League,mode:Mode,week:string,group:Gr
  return cfbSeasonData(records,columns,failed);
 }
 /** Owns only Team UI checks. Player adaptive gates remain unchanged. */
-export function startTeamChecks<T>(options:{load:()=>Promise<T>;clear:()=>void;success:(data:T,checked:number)=>void;failure:()=>void;checking:(active:boolean)=>void;setTimer?:typeof setInterval;clearTimer?:typeof clearInterval;now?:()=>number;intervalMs?:number|null}){
- let active=true,pending=false;
- const refresh=async()=>{if(!active||pending)return;pending=true;options.checking(true);try{const data=await options.load();if(active)options.success(data,(options.now??Date.now)());}catch{if(active)options.failure();}finally{pending=false;if(active)options.checking(false);}};
+export function startTeamChecks<T>(options:{load:()=>Promise<T>;clear:()=>void;success:(data:T,checked:number)=>void;failure:()=>void;checking:(active:boolean)=>void;setTimer?:typeof setInterval;clearTimer?:typeof clearInterval;now?:()=>number;intervalMs?:number|null;stopWhen?:(data:T)=>boolean}){
+ let active=true,pending=false,timer:ReturnType<typeof setInterval>|undefined;
+ const refresh=async()=>{
+  if(!active||pending)return;pending=true;options.checking(true);
+  try{
+   const data=await options.load();
+   if(active){
+    options.success(data,(options.now??Date.now)());
+    if(options.intervalMs!==null){
+     if(options.stopWhen?.(data)){if(timer!==undefined){(options.clearTimer??clearInterval)(timer);timer=undefined;}}
+     else if(timer===undefined)timer=(options.setTimer??setInterval)(refresh,options.intervalMs??30_000);
+    }
+   }
+  }catch{
+   if(active){options.failure();if(options.intervalMs!==null&&timer===undefined)timer=(options.setTimer??setInterval)(refresh,options.intervalMs??30_000);}
+  }finally{pending=false;if(active)options.checking(false);}
+ };
  queueMicrotask(()=>{if(active){options.clear();void refresh();}});
- const timer=options.intervalMs===null?undefined:(options.setTimer??setInterval)(refresh,options.intervalMs??30_000);
  return ()=>{active=false;if(timer!==undefined)(options.clearTimer??clearInterval)(timer);};
 }
