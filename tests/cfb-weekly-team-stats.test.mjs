@@ -50,19 +50,22 @@ test('weekly aggregation, descending ties and the actual team-only rank expressi
  assert.equal(cfbWeeklyTeamLeaders({...data,rows:[...data.rows,{...later,values:{...later.values,'total-offense':null}}]},'total-offense').some(r=>r.playerId===later.teamId),false);
  assert.equal(cfbWeeklyTeamLeaders({...data,rows:[data.rows[0],data.rows[0]]},'total-offense').length,0);
 });
-test('actual Team Stats effect keeps Current Week automatic, numbered weeks fixed and late responses cancelled',async()=>{
+test('actual Team Stats effect keeps Current Week automatic, fixes numbered weeks and ignores late responses',async()=>{
  const page=await readFile(new URL('../app/cfb/page.tsx',import.meta.url),'utf8'),ast=ts.createSourceFile('page.tsx',page,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let callback;
  function visit(n){if(ts.isCallExpression(n)&&n.expression.getText(ast)==='useEffect'&&n.getText(ast).includes('function refreshTeams'))callback=n.arguments[0].getText(ast);ts.forEachChild(n,visit);}visit(ast);assert.ok(callback);
- const js=ts.transpileModule(`export function run(env){const {teamWeekly,teamWeek,queueMicrotask,setWeeklyTeams,setTeamWeeklyError,fetch,setTeamWeeklyCheck,recordDataCheck,setInterval,clearInterval}=env;return (${callback})();}`,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ const js=ts.transpileModule(`export function run(env){const {teamWeekly,teamWeek,queueMicrotask,setWeeklyTeams,setTeamWeeklyError,fetchCfbWeeklyTeamStats,setTeamWeeklyCheck,recordDataCheck,setInterval,clearInterval}=env;return (${callback})();}`,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  const {run}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
  for(const selected of [null,7]){
   const calls=[],results=[],timers=new Map();let current=8;
-  const env={teamWeekly:true,teamWeek:selected,queueMicrotask:run=>run(),setWeeklyTeams:data=>results.push(data),setTeamWeeklyError(){},fetch:async url=>{calls.push(url);return Response.json({week:selected??current});},setTeamWeeklyCheck(){},recordDataCheck(){},setInterval(fn,ms){assert.equal(ms,30000);timers.set(1,fn);return 1;},clearInterval(id){timers.delete(id);}};
-  const stop=run(env);await new Promise(setImmediate);current=9;await timers.get(1)();await new Promise(setImmediate);
-  assert.deepEqual(results.filter(Boolean).map(r=>r.week),selected===null?[8,9]:[7,7]);assert.ok(calls.every(url=>selected===null?!url.includes('week='):url.includes('week=7')));
+  const env={teamWeekly:true,teamWeek:selected,queueMicrotask:fn=>fn(),setWeeklyTeams:data=>results.push(data),setTeamWeeklyError(){},fetchCfbWeeklyTeamStats:async week=>{calls.push(week);return {week:week??current};},setTeamWeeklyCheck(){},recordDataCheck(){},setInterval(fn,ms){assert.equal(ms,30000);timers.set(1,fn);return 1;},clearInterval(id){timers.delete(id);}};
+  const stop=run(env);await new Promise(setImmediate);current=9;
+  if(selected===null){await timers.get(1)();await new Promise(setImmediate);}else assert.equal(timers.size,0);
+  assert.deepEqual(results.filter(Boolean).map(r=>r.week),selected===null?[8,9]:[7]);
+  assert.deepEqual(calls,selected===null?[null,null]:[7]);
   stop();assert.equal(timers.size,0);
   let release;results.length=0;
-  const cancel=run({...env,fetch:()=>new Promise(resolve=>{release=resolve;})});cancel();release(Response.json({week:10}));await new Promise(setImmediate);assert.equal(results.filter(Boolean).length,0,'a cancelled old selection cannot replace the current team data');
+  const cancel=run({...env,fetchCfbWeeklyTeamStats:()=>new Promise(resolve=>{release=resolve;})});
+  cancel();release({week:10});await new Promise(setImmediate);assert.equal(results.filter(Boolean).length,0,'a cancelled old selection cannot replace the current team data');
  }
  const teamEffect=callback;assert.doesNotMatch(teamEffect,/\b(?:setSelectedWeek|setTeamWeek|setPlayerStats|setSeasonStats)\s*\(/);
 });
