@@ -7,7 +7,7 @@ const route = await readFile(new URL("../app/api/player-stats/route.ts", import.
 const executable = route
   .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';", `
     const indexCfbHistory = () => ({});
-    const loadCfbPreviousHighs = async ids => { globalThis.__historyCalls = (globalThis.__historyCalls ?? 0) + 1; globalThis.__historyIds = ids; return []; };
+    const loadCfbPreviousHighs = async ids => { globalThis.__historyCalls = (globalThis.__historyCalls ?? []); globalThis.__historyCalls.push(ids); globalThis.__historyIds = ids; return []; };
     const seasonHighEligible = () => false;
   `)
   .replace('import { NextResponse } from "next/server";', 'const NextResponse = { json: Response.json };')
@@ -98,27 +98,28 @@ test("game shard rejects malformed identities and upstream season/week mismatche
   }
 });
 
-test("weekly history lookup is shared across game shards for the same selected slate", async () => {
+test("weekly history lookups are cached per game shard", async () => {
   const original = globalThis.fetch;
   const calls = [];
-  globalThis.__historyCalls = 0;
+  globalThis.__historyCalls = [];
   globalThis.__historyIds = undefined;
   globalThis.fetch = async url => {
     calls.push(String(url));
     const id = new URL(String(url)).searchParams.get("event");
     return Response.json(summary({ id, week: 2 }));
   };
-  const makeRequest = id => new Request(
-    `https://hub.test/api/player-stats?gameId=${id}&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=102%2C103`
+  const makeRequest = (id, historyIds) => new Request(
+    `https://hub.test/api/player-stats?gameId=${id}&week=2&date=2026-09-12T18%3A00%3A00Z&historyGameIds=${historyIds}`
   );
   try {
-    const first = await GET(makeRequest("102"));
-    const second = await GET(makeRequest("103"));
+    const first = await GET(makeRequest("102", "102%2C103"));
+    const second = await GET(makeRequest("103", "102%2C103"));
+    const repeated = await GET(makeRequest("102", "102%2C104"));
     assert.equal(first.status, 200);
     assert.equal(second.status, 200);
-    assert.equal(calls.length, 2);
-    assert.equal(globalThis.__historyCalls, 1);
-    assert.deepEqual(globalThis.__historyIds, ["102", "103"]);
+    assert.equal(repeated.status, 200);
+    assert.equal(calls.length, 3);
+    assert.deepEqual(globalThis.__historyCalls, [["102"], ["103"]]);
   } finally {
     globalThis.fetch = original;
     delete globalThis.__historyCalls;
