@@ -72,11 +72,11 @@ test("Week 0 and Week 1 both map to ESPN Week 1 but remain separated by the orig
   const original = globalThis.fetch;
   globalThis.fetch = async () => Response.json(summary({ id: "100", week: 1 }));
   try {
-    const weekZero = await GET(new Request("https://hub.test/api/player-stats?gameId=100&week=0&date=2026-08-29T18%3A00%3A00Z"));
+    const weekZero = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=194&week=0&date=2026-08-29T18%3A00%3A00Z"));
     assert.equal(weekZero.status, 200);
-    const weekOne = await GET(new Request("https://hub.test/api/player-stats?gameId=100&week=1&date=2026-09-05T18%3A00%3A00Z"));
+    const weekOne = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=194&week=1&date=2026-09-05T18%3A00%3A00Z"));
     assert.equal(weekOne.status, 200);
-    const wrongWeek = await GET(new Request("https://hub.test/api/player-stats?gameId=100&week=1&date=2026-08-29T18%3A00%3A00Z"));
+    const wrongWeek = await GET(new Request("https://hub.test/api/player-stats?gameId=100&teamId=194&week=1&date=2026-08-29T18%3A00%3A00Z"));
     assert.equal(wrongWeek.status, 400);
   } finally {
     globalThis.fetch = original;
@@ -90,7 +90,7 @@ test("game shard rejects malformed identities and upstream season/week mismatche
   try {
     const malformed = await GET(new Request("https://hub.test/api/player-stats?gameId=abc&week=2&date=2026-09-12T18%3A00%3A00Z"));
     assert.equal(malformed.status, 400);
-    const mismatched = await GET(new Request("https://hub.test/api/player-stats?gameId=102&week=2&date=2026-09-12T18%3A00%3A00Z"));
+    const mismatched = await GET(new Request("https://hub.test/api/player-stats?gameId=102&teamId=194&week=2&date=2026-09-12T18%3A00%3A00Z"));
     assert.equal(mismatched.status, 404);
     assert.equal(calls, 1);
   } finally {
