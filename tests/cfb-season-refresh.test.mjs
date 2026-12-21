@@ -13,16 +13,16 @@ function visit(node) {
 }
 visit(ast);
 assert.ok(callback);
-const js=ts.transpileModule(`export function run(env) { const {activeTab,seasonIndicators,gamesLoading,selectedWeek,window,fetch,getScoreboardRefreshDelay,setGamesLoading,setGamesError,setSeasonGames,setCurrentWeek,setSelectedWeek,setGames,setGamesCheck,setGameSeason,setRivalryGames,setUpsets,recordDataCheck,isRivalryGame,detectUpsets}=env; return (${callback})(); }`,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const js=ts.transpileModule(`export function run(env) { const {activeTab,seasonIndicators,gamesLoading,selectedWeek,window,fetch,getScoreboardRefreshDelay,statsMode,statsView,statsPreview,setGamesLoading,setGamesError,setSeasonGames,setCurrentWeek,setSelectedWeek,setGames,setGamesCheck,setGameSeason,setRivalryGames,setUpsets,recordDataCheck,isRivalryGame,detectUpsets}=env; return (${callback})(); }`,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const {run}=await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function setup() {
   const snapshots=[],calls=[],timers=new Map();let counter=0;
   let response={games:[{id:1,live:true,completed:false,startDate:new Date().toISOString()}]};
-  const env={activeTab:'stats',seasonIndicators:true,gamesLoading:false,selectedWeek:1,getScoreboardRefreshDelay,
+  const env={activeTab:'stats',seasonIndicators:true,gamesLoading:false,selectedWeek:1,statsMode:'season',statsView:'individual',statsPreview:{enabled:false},getScoreboardRefreshDelay,
     window:{setTimeout(fn,delay){timers.set(++counter,{fn,delay});return counter;},clearTimeout(id){timers.delete(id);}},
     fetch:async(url,options)=>{calls.push({url,options});if(response instanceof Error)throw response;return Response.json(response);},
-    setSeasonGames:value=>snapshots.push(value),setGamesLoading(){},setGamesError(){},setGamesCheck(){},
+    setSeasonGames:value=>snapshots.push(value),setGamesLoading(){},setGamesError(){},setGamesCheck(){},setCurrentWeek(){},setGameSeason(){},setRivalryGames(){},setUpsets(){},recordDataCheck(){},isRivalryGame:()=>false,detectUpsets:()=>[],
     // Season-only refresh must never replace the user's selected weekly slate.
     setGames(){assert.fail('weekly games changed');},setSelectedWeek(){assert.fail('selected week changed');}};
   return {env,snapshots,calls,timers,respond(value){response=value;}};
@@ -48,6 +48,13 @@ test('Actual scoreboard effect clears stale indicators on failure and cancels pe
   const cancel=run(late.env);cancel();resolve(Response.json({games:[{live:true}]}));await flush();
   assert.deepEqual(late.snapshots,[[]]);assert.equal(late.timers.size,0);
 });
-test('Weekly Stats still uses its existing stats pipeline rather than starting a second scoreboard loop',()=>{
-  const s=setup();run({...s.env,seasonIndicators:false});assert.equal(s.calls.length,0);
+test('Weekly Stats loads the selected slate and refreshes it only while games remain active',async()=>{
+  const s=setup();const weeklyGames=[];
+  const cleanup=run({...s.env,seasonIndicators:false,statsMode:'weekly',statsView:'individual',setGames:value=>weeklyGames.push(value)});
+  await flush();
+  assert.equal(s.calls[0].url,'/api/scoreboard?week=1');
+  assert.equal(weeklyGames.length,1);
+  assert.equal(weeklyGames[0][0].live,true);
+  assert.equal([...s.timers.values()][0].delay,30000);
+  cleanup();assert.equal(s.timers.size,0);
 });
