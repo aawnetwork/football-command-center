@@ -51,7 +51,7 @@ test("weekly summary route streams one ESPN event and does not parse its body in
     assert.equal(response.status, 200);
     assert.equal(await response.text(), body);
     assert.equal(response.headers.get("cache-control"), "public, max-age=60, s-maxage=300");
-    assert.match(requested, /summary\\?event=123$/);
+    assert.match(requested, /summary\?event=123$/);
     const live = await GET(new Request("https://hub.test/api/cfb/weekly-summary?gameId=124&week=2&date=2026-09-12T18%3A00%3A00Z&completed=false"));
     assert.equal(live.headers.get("cache-control"), "no-store");
     let calls = 0;
