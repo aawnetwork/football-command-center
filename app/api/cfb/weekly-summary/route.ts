@@ -21,7 +21,6 @@ export async function GET(request: Request) {
   try {
     const upstream = await fetch(ESPN_SUMMARY_URL + "?event=" + gameId, {
       cache: "no-store",
-      redirect: "error",
     });
     if (!upstream.ok) {
       return Response.json(
