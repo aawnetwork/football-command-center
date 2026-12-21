@@ -5,7 +5,7 @@ const CFBD_PLAYERS_URL = "https://api.collegefootballdata.com/games/players";
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const weeks = params.getAll("week");
-  if (weeks.length !== 1 || !/^\\d+$/.test(weeks[0]) || Number(weeks[0]) > 14) {
+  if (weeks.length !== 1 || !/^\d+$/.test(weeks[0]) || Number(weeks[0]) > 14) {
     return Response.json({ error: "A valid 2026 CFB regular-season week is required." }, { status: 400 });
   }
 
