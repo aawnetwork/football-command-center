@@ -52,6 +52,10 @@ test("regular weekly scoreboard streams CFBD schedule data using the existing se
     globalThis.fetch = async () => { calls++; throw new Error("invalid week must not fetch"); };
     assert.equal((await GET(new Request("https://hub.test/api/cfb/weekly-scoreboard?week=17"))).status, 400);
     assert.equal(calls, 0);
+
+    delete process.env.CFBD_API_KEY;
+    assert.equal((await GET(new Request("https://hub.test/api/cfb/weekly-scoreboard?week=2"))).status, 503);
+    assert.equal(calls, 0);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.CFBD_API_KEY;
