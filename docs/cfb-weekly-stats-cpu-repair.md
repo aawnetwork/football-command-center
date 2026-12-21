@@ -1,21 +1,57 @@
-# CFB weekly statistics CPU repair
+# CFB weekly statistics recovery and CPU-safe data path
 
-## Root cause
+## Objective
 
-Cloudflare Workers Free has a 10 ms CPU budget per request. The previous CFB weekly implementation parsed ESPN scoreboard and game-summary JSON and transformed large player/team box scores inside the Next.js Worker. Production requests could exceed the budget, leaving the Hub without the selected weekly data.
+Restore the complete 2026 FBS regular-season weekly record (Weeks 0–14) without moving large JSON parsing, normalization, or aggregation work into the Cloudflare Worker request path.
 
-## Data path
+The Hub is hosted on Cloudflare Workers Free, whose per-request CPU budget is 10 ms. The earlier per-game ESPN summary approach multiplied upstream requests and encountered intermittent ESPN 403 responses. The repair therefore uses the existing CollegeFootballData (CFBD) API integration for the historical regular-season slate and streams its raw responses through the Worker.
 
-- `/api/cfb/weekly-scoreboard` streams the raw ESPN scoreboard response. The browser parses it and applies the existing CFB game-context validation, week-zero/week-one date split, team identities, logos, records, live status and possession mapping.
-- `/api/cfb/weekly-summary` streams one raw ESPN game summary per game. The browser validates the season, week, event identity, kickoff date and both participating teams, then extracts player and team statistics.
-- `/api/cfb/weekly-history` returns only the read-only history facts for one game. The server retains the Supabase read key and caches the bounded result; the browser applies the existing season-high eligibility rules.
-- Player and team statistics are aggregated in the browser. The Worker no longer parses the large ESPN JSON documents or loops through their player arrays.
-- The browser limits weekly work to four concurrent game summaries. Each game is fetched once for both teams, rather than once per team.
-- Week 7 continues to use its retained team snapshot unchanged.
-- Legacy `/api/player-stats` behavior remains available for existing callers; the CFB weekly archive no longer depends on its CPU-heavy ESPN parsing path.
+## Regular-season data path: Weeks 0–14
 
-## Release validation
+All three endpoints use the existing server-side `CFBD_API_KEY`. The key is never returned to the browser.
 
-The Wrangler configuration explicitly sets `limits.cpu_ms: 10` so the isolated preview uses the production CPU ceiling. The preview smoke test checks each regular-season week from 2 through 14, including the streamed scoreboard, one ESPN game summary, and the per-game history response.
+| Hub endpoint | CFBD upstream | Purpose |
+| --- | --- | --- |
+| `/api/cfb/weekly-scoreboard?week=N` | `GET /games?year=2026&week=N&seasonType=regular&classification=fbs` | Schedule, game IDs, team IDs, scores and completion state |
+| `/api/cfb/weekly-players?week=N` | `GET /games/players?year=2026&week=N&seasonType=regular&classification=fbs` | Player boxscores and defensive player totals |
+| `/api/cfb/weekly-teams?week=N` | `GET /games/teams?year=2026&week=N&seasonType=regular&classification=fbs` | Exact team boxscore totals, including total yards, net passing yards, rushing yards and turnovers |
+| `/api/cfb/weekly-history?gameIds=...` | Existing read-only AAW history lookup | One batched lookup for previous-high facts across the selected slate |
 
-Production routes, traffic, secrets, data and owner approval barriers remain unchanged. Production release remains owner-controlled.
+The three CFBD data endpoints stream their upstream response bodies. The Worker does not parse the weekly schedule or boxscore JSON. The browser performs normalization and aggregation.
+
+The client maps CFBD team IDs to the existing 2026 AAW team-display metadata and creates the existing game/stat projection shape. This keeps the current Hub components and downstream data contracts in place.
+
+Team offense uses the CFBD team boxscore values directly; it is not inferred by adding player passing and rushing totals. Defensive player and team aggregates continue to be projected from the player boxscore feed. Previous-high facts are loaded once for the weekly game-ID set rather than once per game.
+
+Week 0 is taken from CFBD's explicit week number. It is not inferred by splitting ESPN Week 1 on a date cutoff.
+
+## Other scoreboard paths
+
+- The default/current scoreboard request remains on the existing ESPN scoreboard path.
+- Explicit postseason weeks 15–16 remain on ESPN.
+- The retained Week 7 team snapshot remains a static asset and is not regenerated or overwritten by this repair.
+
+## CPU and caching behaviour
+
+- The Worker streams the CFBD JSON response without parsing or normalizing it.
+- Weekly responses advertise a short browser cache and a five-minute shared-cache lifetime.
+- The client fetches the weekly player and team boxscore feeds in parallel.
+- The history endpoint accepts up to 200 numeric game IDs and batches the existing read-only lookup.
+- No Worker CPU-limit override, paid plan, new service, or additional credential is introduced.
+
+## Validation
+
+The unit suite covers:
+
+- CFBD schedule normalization and team identity.
+- Week 0 / Week 1 separation.
+- Player-stat conversion, defensive aggregates, and season-high flags.
+- Exact CFBD team boxscore projection.
+- Streaming and authentication behaviour for all three CFBD routes.
+- Batched history lookup and the retained Week 7 snapshot.
+
+The preview smoke test checks every regular-season week from 0 through 14. For each week it verifies that the schedule, player boxscores, and team boxscores are present; that game IDs match the schedule; that completed games have both player and team data; and that the team boxscores contain the required offensive and turnover categories. It also checks the retained Week 7 snapshot.
+
+## Release boundary
+
+This change is prepared in the draft pull request and preview environment only. It does not merge the pull request, deploy production routes, alter production traffic, or bypass the owner approval barrier. Production remains on its existing version until the owner explicitly approves a release.
