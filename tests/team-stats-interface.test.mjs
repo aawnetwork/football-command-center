@@ -102,7 +102,7 @@ const componentSource=await read('app/features/stats/TeamStats.tsx');
 const require=createRequire(file('app/features/stats/TeamStats.tsx')),componentModule={exports:{}};
 const code=ts.transpileModule(componentSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 new Function('require','module','exports',code)(name=>name.endsWith('.css')?{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})}:name.includes('TeamLogo')?{TeamLogo:()=>createElement('span',{'data-team-logo':'true'})}:name.includes('use-nfl-preview-teams')?{useNflPreviewTeams:()=>()=>({})}:name==='./team-stats-model'?model:name==='./team-stats-load'?{loadTeamStats,startTeamChecks}:require(name),componentModule,componentModule.exports);
-const {TeamStatsTable,default:TeamStats,teamStatsWeekOptions}=componentModule.exports;console.log('WEEK DEBUG',typeof teamStatsWeekOptions,teamStatsWeekOptions.toString(),JSON.stringify(teamStatsWeekOptions('CFB')),JSON.stringify(teamStatsWeekOptions('NFL')));
+const {TeamStatsTable,default:TeamStats,teamStatsWeekOptions}=componentModule.exports;
 test('actual table shows multi-column zero/missing values and a useful whole-metric empty state',()=>{
  const columns=teamColumns('NFL','season','Offense');const data=nflTeamData({season:2026,mode:'season',week:null,stats:[{team:'DAL',season:'2026',season_type:'REG',aaw_season_verified:'1',passing_yards:'100',rushing_yards:'0'}]},'season','',columns);
  const props={data,columns,ascending:false,count:25,sort(){},teamLogo:()=>undefined,emptyMessage:'Net team offense is unavailable. Select another heading.'};
