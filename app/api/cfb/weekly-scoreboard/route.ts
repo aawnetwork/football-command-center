@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   }
 
   const week = weeks[0] ?? null;
-  if (week !== null && (!/^\\d+$/.test(week) || Number(week) > 16)) {
+  if (week !== null && (!/^\d+$/.test(week) || Number(week) > 16)) {
     return Response.json({ error: "Invalid 2026 CFB regular-season week." }, { status: 400 });
   }
 
