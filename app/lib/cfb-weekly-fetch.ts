@@ -1,7 +1,7 @@
 import type { PlayerStat } from "./cfb-helpers";
 import type { WeeklyTeams } from "./cfb-weekly-team-stats";
 
-export type CfbGameReference = { id: number; startDate: string; completed?: boolean; live?: boolean };
+export type CfbGameReference = { id: number; startDate: string; homeTeamId?: string | number | null; awayTeamId?: string | number | null; completed?: boolean; live?: boolean };
 type Fetcher = typeof fetch;
 
 async function mapWithConcurrency<T, R>(
@@ -36,18 +36,28 @@ export async function fetchCfbWeeklyPlayerStats(
   if (!Number.isSafeInteger(week) || week < 0 || week > 14) throw new Error("Invalid 2026 CFB regular-season week.");
   if (!games.length) return [];
   const historyGameIds = games.map(game => String(game.id)).join(",");
-  const parts = await mapWithConcurrency(games, 4, async game => {
+  const shards = games.flatMap(game => {
     if (!Number.isSafeInteger(game.id) || game.id <= 0 || !Number.isFinite(Date.parse(game.startDate))) {
       throw new Error("CFB scoreboard game identity is invalid.");
     }
+    const teamIds = [game.homeTeamId, game.awayTeamId]
+      .map(value => value === null || value === undefined ? "" : String(value))
+      .filter(value => /^[1-9]\\d*$/.test(value));
+    if (teamIds.length !== 2 || teamIds[0] === teamIds[1]) {
+      throw new Error("CFB scoreboard game is missing two verified team IDs.");
+    }
+    return teamIds.map(teamId => ({ game, teamId }));
+  });
+  const parts = await mapWithConcurrency(shards, 4, async ({ game, teamId }) => {
     const params = new URLSearchParams({
       gameId: String(game.id),
+      teamId,
       week: String(week),
       date: game.startDate,
       historyGameIds,
     });
     const rows = await json<PlayerStat[]>(request, `/api/player-stats?${params.toString()}`, signal);
-    if (!Array.isArray(rows)) throw new Error("CFB game statistics response is invalid.");
+    if (!Array.isArray(rows)) throw new Error("CFB game/team statistics response is invalid.");
     return rows;
   });
   return parts.flat();
