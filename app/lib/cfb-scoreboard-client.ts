@@ -69,9 +69,9 @@ export function normalizeCfbScoreboard(
   });
 
   const filteredGames = requestedWeek === 0 && data?.season?.year === 2026
-    ? games.filter(game => game.startDate < WEEK_ZERO_2026_CUTOFF)
+    ? games.filter((game: Game) => game.startDate < WEEK_ZERO_2026_CUTOFF)
     : requestedWeek === 1 && data?.season?.year === 2026
-      ? games.filter(game => game.startDate >= WEEK_ZERO_2026_CUTOFF)
+      ? games.filter((game: Game) => game.startDate >= WEEK_ZERO_2026_CUTOFF)
       : games;
 
   return {
