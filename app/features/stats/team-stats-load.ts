@@ -1,10 +1,11 @@
+import { fetchCfbWeeklyTeamStats } from "../../lib/cfb-weekly-fetch";
 import { cfbSeasonData, cfbWeeklyData, nflTeamData, teamColumns, type Group, type League, type Mode, type TeamData } from './team-stats-model';
 import type { SeasonStat } from '../../lib/cfb-helpers';
 export async function loadTeamStats(league:League,mode:Mode,week:string,group:Group,request:typeof fetch=fetch,signal?:AbortSignal):Promise<TeamData>{
  const columns=league==='CFB'&&mode==='season'?teamColumns(league,mode,group):(['Offense','Defense','Other'] as Group[]).flatMap(g=>teamColumns(league,mode,g));
  const json=async(url:string)=>{const response=await request(url,{cache:'no-store',signal});if(!response.ok)throw Error('Team statistics request failed');return response.json();};
  if(league==='NFL')return nflTeamData(await json(`/api/nfl/team-stats?mode=${mode}${mode==='weekly'&&week?`&week=${week}`:''}`),mode,week,columns);
- if(mode==='weekly')return cfbWeeklyData(await json(`/api/player-stats?view=teams${week?`&week=${week}`:''}`),week,columns);
+ if(mode==='weekly')return cfbWeeklyData(await fetchCfbWeeklyTeamStats(week?Number(week):null,request,signal),week,columns);
  const records:SeasonStat[]=[],failed:string[]=[];
  // Existing category endpoints isolate failures. At most five requests, two at a time;
  // one table supplies all teams, never one request per team or column cell.
