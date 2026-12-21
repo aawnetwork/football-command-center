@@ -113,6 +113,9 @@ export function withCfbSeasonLive(data:Dataset, meta:Metadata, current:CurrentMo
   if(game.position&&(!prior||prior===game.position))evidence.positions[key]={position:game.position};
   else delete evidence.positions[key];
   const existing=combined.rows.find(row=>combined.players[row[0]]===line.id&&combined.games[row[1]].id===game.gameId);
+  // A partial live snapshot must never overwrite an already-retained final player/game row.
+  // Missing player rows can still be backfilled; completed observations can correct them.
+  if(existing&&game.completed!==true)continue;
   const values=combined.columns.map((key,column)=>game.metrics[key as CardMetricKey]?.state==='value'
     ? game.metrics[key as CardMetricKey].value
     : existing?.[4][column]??null);
