@@ -1640,7 +1640,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                 <div className="stats-panel-week-selector">
                   <span>Week</span>
                   {teamWeekly && <button aria-pressed={teamWeek===null} onClick={()=>setTeamWeek(null)}>Current Week</button>}
-                  {cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, !teamWeekly).map((week) => {
+                  {cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, true).filter(week => !teamWeekly || week <= 14).map((week) => {
                     return (
                       <button
                         key={week}

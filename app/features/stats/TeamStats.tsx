@@ -22,8 +22,9 @@ export default function TeamStats({league}:{league:League}){
  const groups=(['Offense','Defense','Other'] as Group[]).filter(g=>teamColumns(league,mode,g).length);
  function changeGroup(value:Group){setGroup(value);const column=defaultTeamColumn(league,mode,value);setMetric(column.id);setAscending(Boolean(column.lower));setCount(25);}
  function changeMode(value:Mode){setMode(value);const next=teamColumns(league,value,group);if(!next.length){setGroup('Offense');setMetric('total-offense');setAscending(false);}else{const column=league==='NFL'&&value==='season'&&group==='Defense'?defaultTeamColumn(league,value,group):next.find(c=>c.id===metric)??next[0];setMetric(column.id);setAscending(Boolean(column.lower));}setCount(25);}
- const available=data?.availableWeeks.length?data.availableWeeks:Array.from({length:league==='NFL'?18:16},(_,i)=>i+1);
- const weeks=[...new Set([...available,...(week?[Number(week)]:[])])].filter(value=>Number.isInteger(value)&&value>=1&&value<=(league==='NFL'?18:16)).sort((a,b)=>a-b);
+ const firstWeek=league==='CFB'?0:1,lastWeek=league==='CFB'?14:18;
+ const available=data?.availableWeeks.length?data.availableWeeks:Array.from({length:lastWeek-firstWeek+1},(_,i)=>i+firstWeek);
+ const weeks=[...new Set([...available,...(week?[Number(week)]:[])])].filter(value=>Number.isInteger(value)&&value>=firstWeek&&value<=lastWeek).sort((a,b)=>a-b);
  const status=[checking?'Checking…':failed?'Check failed':null,checked===null?null:`Last checked ${new Date(checked).toLocaleTimeString('en-GB')}`].filter(Boolean).join(' · ')||'Loading…';
  const cutoff=data?.cutoffs[metric]??[];
  const pending=ranked.population.filter(row=>row.pending).length;
