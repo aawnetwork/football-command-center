@@ -47,6 +47,7 @@ function countPlayerRows(game) {
 }
 
 const results = [];
+let totalHistoryRows = 0;
 for (let week = 0; week <= 14; week += 1) {
   let rawScoreboard;
   try {
@@ -155,12 +156,13 @@ for (let week = 0; week <= 14; week += 1) {
     baseUrl + "/api/cfb/weekly-history?gameIds=" + encodeURIComponent(gameIds),
     { signal: AbortSignal.timeout(timeoutMs) }
   );
-  let historyRows = null;
-  if (historyResponse.ok) {
-    const history = await historyResponse.json();
-    if (!Array.isArray(history)) throw new Error("Week " + week + " history endpoint returned an invalid payload.");
-    historyRows = history.length;
+  if (!historyResponse.ok) {
+    throw new Error("Week " + week + " history endpoint returned HTTP " + historyResponse.status + ".");
   }
+  const history = await historyResponse.json();
+  if (!Array.isArray(history)) throw new Error("Week " + week + " history endpoint returned an invalid payload.");
+  const historyRows = history.length;
+  totalHistoryRows += historyRows;
 
   results.push({
     week,
@@ -176,6 +178,10 @@ for (let week = 0; week <= 14; week += 1) {
   await sleep(500);
 }
 
+if (totalHistoryRows === 0) {
+  throw new Error("CFB weekly history returned zero records across Weeks 0–14; the preview history reader is not verified.");
+}
+
 const week7Snapshot = await getJson("/cfb-team-week7-2026.json");
 if (
   week7Snapshot.season !== 2026 ||
@@ -189,4 +195,5 @@ if (
 console.log("CFB CFBD weekly preview smoke test passed: " + JSON.stringify({
   weeks: results,
   week7SnapshotRows: week7Snapshot.rows.length,
+  totalHistoryRows,
 }));
