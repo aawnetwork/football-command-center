@@ -562,8 +562,10 @@ export async function fetchCfbWeeklyTeamStats(
     throw new Error("CFBD did not identify a valid CFB regular-season week.");
   }
 
-  const rawGames = await loadCfbdWeeklyPlayers(selectedWeek, request, signal);
-  const rawTeamGames = await loadCfbdWeeklyTeams(selectedWeek, request, signal);
+  const [rawGames, rawTeamGames] = await Promise.all([
+    loadCfbdWeeklyPlayers(selectedWeek, request, signal),
+    loadCfbdWeeklyTeams(selectedWeek, request, signal),
+  ]);
   const rawById = new Map<number, CfbdPlayerGame>();
   for (const raw of rawGames) {
     const id = Number(raw.id);
