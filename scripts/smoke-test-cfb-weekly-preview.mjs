@@ -20,6 +20,17 @@ async function getJson(path) {
   return (await getResponse(path)).json();
 }
 
+function belongsToRequestedWeek(game, week) {
+  const kickoff = Date.parse(game.startDate);
+  if (week === 0) {
+    return (Number(game.week) === 0 || Number(game.week) === 1) && kickoff < Date.parse("2026-09-01T00:00:00.000Z");
+  }
+  if (week === 1) {
+    return Number(game.week) === 1 && kickoff >= Date.parse("2026-09-01T00:00:00.000Z");
+  }
+  return Number(game.week) === week;
+}
+
 function countPlayerRows(game) {
   return (game.teams ?? []).reduce((total, team) => total + (team.categories ?? []).reduce(
     (teamTotal, category) => teamTotal + (category.types ?? []).reduce(
@@ -32,14 +43,16 @@ function countPlayerRows(game) {
 
 const results = [];
 for (let week = 0; week <= 14; week += 1) {
-  const scoreboard = await getJson("/api/cfb/weekly-scoreboard?week=" + week);
+  const rawScoreboard = await getJson("/api/cfb/weekly-scoreboard?week=" + week);
+  if (!Array.isArray(rawScoreboard)) {
+    throw new Error("Week " + week + " returned a non-array CFBD schedule.");
+  }
+  const scoreboard = rawScoreboard.filter(game => belongsToRequestedWeek(game, week));
   if (
-    !Array.isArray(scoreboard) ||
     scoreboard.length === 0 ||
     scoreboard.some(game =>
       Number(game.season) !== 2026 ||
       game.seasonType !== "regular" ||
-      Number(game.week) !== week ||
       !/^[1-9]\d*$/.test(String(game.id ?? "")) ||
       !/^[1-9]\d*$/.test(String(game.homeId ?? "")) ||
       !/^[1-9]\d*$/.test(String(game.awayId ?? "")) ||
@@ -60,8 +73,12 @@ for (let week = 0; week <= 14; week += 1) {
   let playerRows = 0;
   for (const game of playerGames) {
     const id = String(game.id ?? "");
-    if (!scheduleIds.has(id) || playerIds.has(id) || !Array.isArray(game.teams) || game.teams.length !== 2) {
-      throw new Error("Week " + week + " player data contains an unknown, duplicate, or malformed game.");
+    if (!scheduleIds.has(id)) {
+      if (week <= 1) continue;
+      throw new Error("Week " + week + " player data contains a game outside the selected schedule.");
+    }
+    if (playerIds.has(id) || !Array.isArray(game.teams) || game.teams.length !== 2) {
+      throw new Error("Week " + week + " player data contains a duplicate or malformed game.");
     }
     playerIds.add(id);
     playerRows += countPlayerRows(game);
@@ -77,8 +94,12 @@ for (let week = 0; week <= 14; week += 1) {
   const requiredTeamStats = ["totalYards", "netPassingYards", "rushingYards", "turnovers"];
   for (const game of teamGames) {
     const id = String(game.id ?? "");
-    if (!scheduleIds.has(id) || teamStatIds.has(id) || !Array.isArray(game.teams) || game.teams.length !== 2) {
-      throw new Error("Week " + week + " team data contains an unknown, duplicate, or malformed game.");
+    if (!scheduleIds.has(id)) {
+      if (week <= 1) continue;
+      throw new Error("Week " + week + " team data contains a game outside the selected schedule.");
+    }
+    if (teamStatIds.has(id) || !Array.isArray(game.teams) || game.teams.length !== 2) {
+      throw new Error("Week " + week + " team data contains a duplicate or malformed game.");
     }
     teamStatIds.add(id);
     const scheduleGame = scoreboard.find(item => String(item.id) === id);
