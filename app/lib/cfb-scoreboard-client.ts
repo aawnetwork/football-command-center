@@ -1,4 +1,5 @@
 import type { Game } from "./cfb-helpers";
+import teamDisplay from "./cfb-team-display-2026.json";
 import { contextSelection, normalizeGameContext } from "./game-context";
 import { isTeamPlaying, possessionSide } from "./gameday-status";
 
@@ -16,6 +17,125 @@ export type CfbScoreboardSnapshot = {
   season: number | null;
 };
 
+function normalizeCfbdScoreboard(
+  data: any[],
+  requestedWeek: number,
+  selection: ReturnType<typeof contextSelection>,
+  sourceCheckedAt: string
+): CfbScoreboardSnapshot {
+  const displayTeams = (teamDisplay as any).teams ?? {};
+  const now = Date.now();
+  const games: Game[] = data
+    .filter((game: any) =>
+      game?.season === 2026 &&
+      game?.seasonType === "regular" &&
+      game?.week === requestedWeek &&
+      Number.isSafeInteger(Number(game?.id)) &&
+      Number(game.id) > 0 &&
+      Number.isSafeInteger(Number(game?.homeId)) &&
+      Number(game.homeId) > 0 &&
+      Number.isSafeInteger(Number(game?.awayId)) &&
+      Number(game.awayId) > 0 &&
+      String(game.homeId) !== String(game.awayId) &&
+      typeof game?.startDate === "string" &&
+      Number.isFinite(Date.parse(game.startDate)) &&
+      typeof game?.homeTeam === "string" &&
+      typeof game?.awayTeam === "string"
+    )
+    .map((game: any) => {
+      const id = Number(game.id);
+      const homeTeamId = String(game.homeId);
+      const awayTeamId = String(game.awayId);
+      const homeDisplay = displayTeams[homeTeamId];
+      const awayDisplay = displayTeams[awayTeamId];
+      const homeTeam = homeDisplay?.name ?? game.homeTeam;
+      const awayTeam = awayDisplay?.name ?? game.awayTeam;
+      const homeLogo = homeDisplay?.logo ?? null;
+      const awayLogo = awayDisplay?.logo ?? null;
+      const completed = game.completed === true;
+      const live = !completed && Date.parse(game.startDate) <= now;
+      const state = completed ? "post" : live ? "in" : "pre";
+      const statusType = {
+        name: completed ? "STATUS_FINAL" : live ? "STATUS_IN_PROGRESS" : "STATUS_SCHEDULED",
+        state,
+        completed,
+        shortDetail: completed ? "Final" : live ? "In Progress" : "Scheduled",
+      };
+      const competitors = [
+        {
+          homeAway: "home",
+          team: { id: homeTeamId, displayName: homeTeam, logo: homeLogo },
+          score: game.homePoints == null ? undefined : String(game.homePoints),
+          records: [],
+        },
+        {
+          homeAway: "away",
+          team: { id: awayTeamId, displayName: awayTeam, logo: awayLogo },
+          score: game.awayPoints == null ? undefined : String(game.awayPoints),
+          records: [],
+        },
+      ];
+      const competition = {
+        id: String(id),
+        date: game.startDate,
+        neutralSite: game.neutralSite === true,
+        competitors,
+        status: { type: statusType },
+      };
+      const event = {
+        id: String(id),
+        date: game.startDate,
+        season: { year: 2026, type: 2 },
+        week: { number: requestedWeek },
+        competitions: [competition],
+      };
+      const feed = {
+        season: { year: 2026, type: 2 },
+        week: { number: requestedWeek },
+      };
+
+      return {
+        id,
+        context: normalizeGameContext("CFB", event, feed, selection, sourceCheckedAt),
+        possession: null,
+        playingTeamIds: [],
+        startDate: game.startDate,
+        homeTeamId,
+        awayTeamId,
+        homeLogo,
+        awayLogo,
+        statusDetail: statusType.shortDetail,
+        homeTeam,
+        awayTeam,
+        homeRecord: null,
+        awayRecord: null,
+        homeConferenceRecord: null,
+        awayConferenceRecord: null,
+        homePoints: game.homePoints == null ? null : Number(game.homePoints),
+        awayPoints: game.awayPoints == null ? null : Number(game.awayPoints),
+        homeRank: null,
+        awayRank: null,
+        completed,
+        live,
+      } as Game;
+    });
+
+  return {
+    games,
+    seasonType: 2,
+    contextCoverage: {
+      sourceCheckedAt,
+      complete: false,
+      limitations: [
+        "Regular-season schedules and results are supplied by CFBD.",
+        "CFBD schedule records do not include ESPN rankings, team records, or live possession metadata.",
+      ],
+    },
+    week: requestedWeek,
+    season: 2026,
+  };
+}
+
 export function normalizeCfbScoreboard(
   data: any,
   requestedWeek: number | null
@@ -24,6 +144,13 @@ export function normalizeCfbScoreboard(
   if (requestedWeek !== null) selectionParams.set("week", String(requestedWeek));
   const selection = contextSelection(selectionParams, "CFB");
   const sourceCheckedAt = new Date().toISOString();
+
+  if (Array.isArray(data)) {
+    if (requestedWeek === null || requestedWeek < 0 || requestedWeek > 14) {
+      throw new Error("CFBD regular-season scoreboard requires a week from 0 to 14.");
+    }
+    return normalizeCfbdScoreboard(data, requestedWeek, selection, sourceCheckedAt);
+  }
 
   const games: Game[] = (Array.isArray(data?.events) ? data.events : []).map((event: any) => {
     const competition = event.competitions?.[0];
