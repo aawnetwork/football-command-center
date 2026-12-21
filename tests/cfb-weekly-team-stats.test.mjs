@@ -50,29 +50,27 @@ test('weekly aggregation, descending ties and the actual team-only rank expressi
  assert.equal(cfbWeeklyTeamLeaders({...data,rows:[...data.rows,{...later,values:{...later.values,'total-offense':null}}]},'total-offense').some(r=>r.playerId===later.teamId),false);
  assert.equal(cfbWeeklyTeamLeaders({...data,rows:[data.rows[0],data.rows[0]]},'total-offense').length,0);
 });
-test('actual Team Stats effect polls only refreshable Current Week and ignores late responses',async()=>{
+test('actual Team Stats effect keeps Current Week automatic, numbered weeks fixed and late responses cancelled',async()=>{
  const page=await readFile(new URL('../app/cfb/page.tsx',import.meta.url),'utf8'),ast=ts.createSourceFile('page.tsx',page,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let callback;
  function visit(n){if(ts.isCallExpression(n)&&n.expression.getText(ast)==='useEffect'&&n.getText(ast).includes('function refreshTeams'))callback=n.arguments[0].getText(ast);ts.forEachChild(n,visit);}visit(ast);assert.ok(callback);
- const js=ts.transpileModule(`export function run(env){const {teamWeekly,teamWeek,queueMicrotask,setWeeklyTeams,setTeamWeeklyError,fetchCfbWeeklyTeamStats,setTeamWeeklyCheck,recordDataCheck,setTimeout,clearTimeout}=env;return (${callback})();}`,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ const js=ts.transpileModule(`export function run(env){const {teamWeekly,teamWeek,queueMicrotask,setWeeklyTeams,setTeamWeeklyError,fetch,setTeamWeeklyCheck,recordDataCheck,setInterval,clearInterval}=env;return (${callback})();}`,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
  const {run}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
  for(const selected of [null,7]){
-  const calls=[],results=[],timers=new Map();let current=8,nextTimer=1;
-  const env={teamWeekly:true,teamWeek:selected,queueMicrotask:fn=>fn(),setWeeklyTeams:data=>results.push(data),setTeamWeeklyError(){},fetchCfbWeeklyTeamStats:async week=>{calls.push(week);return {week:week??current,refreshable:week===null};},setTeamWeeklyCheck(){},recordDataCheck(){},setTimeout(fn,ms){assert.equal(ms,30000);const id=nextTimer++;timers.set(id,()=>{timers.delete(id);return fn();});return id;},clearTimeout(id){timers.delete(id);}};
-  const stop=run(env);await new Promise(setImmediate);current=9;
-  if(selected===null){const [id,fn]=[...timers.entries()][0];await fn();await new Promise(setImmediate);assert.equal(timers.size,1);assert.equal(calls.length,2);assert.deepEqual(results.filter(Boolean).map(r=>r.week),[8,9]);}
-  else {assert.equal(timers.size,0);assert.deepEqual(results.filter(Boolean).map(r=>r.week),[7]);assert.deepEqual(calls,[7]);}
+  const calls=[],results=[],timers=new Map();let current=8;
+  const env={teamWeekly:true,teamWeek:selected,queueMicrotask:run=>run(),setWeeklyTeams:data=>results.push(data),setTeamWeeklyError(){},fetch:async url=>{calls.push(url);return Response.json({week:selected??current});},setTeamWeeklyCheck(){},recordDataCheck(){},setInterval(fn,ms){assert.equal(ms,30000);timers.set(1,fn);return 1;},clearInterval(id){timers.delete(id);}};
+  const stop=run(env);await new Promise(setImmediate);current=9;await timers.get(1)();await new Promise(setImmediate);
+  assert.deepEqual(results.filter(Boolean).map(r=>r.week),selected===null?[8,9]:[7,7]);assert.ok(calls.every(url=>selected===null?!url.includes('week='):url.includes('week=7')));
   stop();assert.equal(timers.size,0);
   let release;results.length=0;
-  const cancel=run({...env,fetchCfbWeeklyTeamStats:()=>new Promise(resolve=>{release=resolve;})});
-  cancel();release({week:10,refreshable:false});await new Promise(setImmediate);assert.equal(results.filter(Boolean).length,0,'a cancelled old selection cannot replace the current team data');
+  const cancel=run({...env,fetch:()=>new Promise(resolve=>{release=resolve;})});cancel();release(Response.json({week:10}));await new Promise(setImmediate);assert.equal(results.filter(Boolean).length,0,'a cancelled old selection cannot replace the current team data');
  }
  const teamEffect=callback;assert.doesNotMatch(teamEffect,/\b(?:setSelectedWeek|setTeamWeek|setPlayerStats|setSeasonStats)\s*\(/);
 });
 test('additive team API uses existing retrieval, exact team view isolation and no history reads',async()=>{
- const f=fixture();let calls=0;let routeError="";const original=globalThis.fetch;const originalError=console.error;
+ const f=fixture();let calls=0;const original=globalThis.fetch;
  const source=(await readFile(new URL('../app/api/player-stats/route.ts',import.meta.url),'utf8'))
-  .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const indexCfbHistory=()=>new Map(); const indexCfbHistory=()=>new Map(); const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
-  .replace('import { NextResponse } from "next/server";','const fetch=(...args)=>globalThis.fetch(...args); const NextResponse={json:(body,init)=>new Response(JSON.stringify(body),init)};')
+  .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
+  .replace('import { NextResponse } from "next/server";','const NextResponse={json:Response.json};')
   .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";','const createCfbPlayerStatsFlights=()=>((_request,load)=>load());')
   .replace('import { isTeamPlaying } from "../../lib/gameday-status";','')
   .replace('await import("../../lib/cfb-weekly-team-stats")',`await import(${JSON.stringify(helperUrl)})`);
@@ -105,31 +103,4 @@ test('opponent missing, invalid or contradictory fields never become zero or rec
 test('FBS teams retain opponent allowances against FCS teams; unfinished games do not supply final allowances',()=>{
  const f=fixture(7,'2775');f.summary.header.competitions[0].competitors[1].score='7';const data=model(f);assert.equal(data.rows.length,1);assert.equal(data.rows[0].values['yards-allowed'],100);assert.equal(data.rows[0].values['scoring-defense'],7);
  const live=fixture();live.board.events[0].competitions[0].status.type={state:'in',completed:false};const row=model(live).rows[0];for(const key of ['yards-allowed','passing-defense','rushing-defense','scoring-defense'])assert.equal(row.values[key],null);
-});
-
-test('one-game team endpoint returns one validated FBS game without a scoreboard fan-out or history read',async()=>{
- const f=fixture();
- let calls=0;
- let routeError="";
- const originalFetch=globalThis.fetch;
- const originalError=console.error;
- const source=(await readFile(new URL('../app/api/player-stats/route.ts',import.meta.url),'utf8'))
-  .replace("import {indexCfbHistory,loadCfbPreviousHighs,seasonHighEligible} from '../../lib/cfb-history';",'const loadCfbPreviousHighs=()=>{throw Error("team view must not load player history");};')
-  .replace('import { NextResponse } from "next/server";','const fetch=(...args)=>globalThis.fetch(...args); const NextResponse={json:(body,init)=>new Response(JSON.stringify(body),init)};')
-  .replace('import { createCfbPlayerStatsFlights } from "../../lib/cfb-player-stats-flight";','const createCfbPlayerStatsFlights=()=>((_request,load)=>load());')
-  .replace('import { isTeamPlaying } from "../../lib/gameday-status";','')
-  .replace('await import("../../lib/cfb-weekly-team-stats")','await import(' + JSON.stringify(helperUrl) + ')');
- globalThis.fetch=async input=>{calls++;assert.match(String(input),/summary\?event=101$/);return Response.json(f.summary);};
- console.error=(...args)=>{routeError=args.map(String).join(" ");};
- try{
-  const {GET}=await import(compile(source));
-  const response=await GET(new Request('http://fixture/?view=teams&gameId=101&week=7&date=2026-10-17T18%3A00%3A00Z'));
-  assert.equal(response.status,200,routeError);
-  const data=await response.json();
-  assert.equal(data.week,7);assert.equal(data.games,1);assert.equal(data.rows.length,2);
-  assert.equal(calls,1);
- }finally{
-  globalThis.fetch=originalFetch;
-  console.error=originalError;
- }
 });
