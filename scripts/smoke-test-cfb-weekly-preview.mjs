@@ -81,13 +81,16 @@ for (let week = 0; week <= 14; week += 1) {
       throw new Error("Week " + week + " team data contains an unknown, duplicate, or malformed game.");
     }
     teamStatIds.add(id);
+    const scheduleGame = scoreboard.find(item => String(item.id) === id);
     for (const team of game.teams) {
+      const expectedTeamId = team.homeAway === "home" ? scheduleGame?.homeId : scheduleGame?.awayId;
       if (
         !/^[1-9]\d*$/.test(String(team.teamId ?? "")) ||
+        String(team.teamId) !== String(expectedTeamId) ||
         !["home", "away"].includes(team.homeAway) ||
         !Array.isArray(team.stats)
       ) {
-        throw new Error("Week " + week + " contains a malformed CFBD team boxscore.");
+        throw new Error("Week " + week + " contains a malformed or mismatched CFBD team boxscore.");
       }
       const categories = new Set(team.stats.map(stat => stat.category));
       const missing = requiredTeamStats.filter(category => !categories.has(category));
