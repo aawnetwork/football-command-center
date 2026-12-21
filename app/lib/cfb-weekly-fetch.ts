@@ -1,7 +1,7 @@
 import type { PlayerStat } from "./cfb-helpers";
 import type { WeeklyTeams } from "./cfb-weekly-team-stats";
 
-export type CfbGameReference = { id: number; startDate: string };
+export type CfbGameReference = { id: number; startDate: string; completed?: boolean; live?: boolean };
 type Fetcher = typeof fetch;
 
 async function mapWithConcurrency<T, R>(
@@ -107,7 +107,7 @@ export async function fetchCfbWeeklyTeamStats(
 
   // Week 7 has an existing retained team snapshot; keep using it unchanged.
   if (selectedWeek === 7) {
-    return json<WeeklyTeams>(request, "/api/player-stats?view=teams&week=7", signal);
+    return { ...(await json<WeeklyTeams>(request, "/api/player-stats?view=teams&week=7", signal)), refreshable: false };
   }
 
   const games = Array.isArray(schedule.games) ? schedule.games : [];
@@ -115,7 +115,7 @@ export async function fetchCfbWeeklyTeamStats(
     return {
       season: 2026, week: selectedWeek, games: 0, observedAt: new Date().toISOString(),
       rows: [], excludedNonFbs: 0, unverifiedTeams: 0, excludedTeamIds: [], unverifiedTeamIds: [],
-      complete: false, pendingTeams: [], completedTeams: [],
+      complete: false, pendingTeams: [], completedTeams: [], refreshable: false,
     };
   }
 
@@ -131,5 +131,5 @@ export async function fetchCfbWeeklyTeamStats(
     });
     return json<WeeklyTeams>(request, `/api/player-stats?${params.toString()}`, signal);
   });
-  return mergeCfbWeeklyTeams(selectedWeek, parts);
+  return { ...mergeCfbWeeklyTeams(selectedWeek, parts), refreshable: games.some(game => game.completed !== true) };
 }
