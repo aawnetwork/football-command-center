@@ -10,7 +10,7 @@ test('player parity and retained NFL team snapshots avoid player-derived team to
  const oldFetch=globalThis.fetch;let downloads=0;
  globalThis.fetch=async url=>String(url).includes('espn')?new Response('',{status:503}):(downloads++,new Response(String(url).includes('stats_team')?'team,passing_yards\\nKC,300':csv));
  const key='__snapshotTest'+Date.now();globalThis[key]=createNflverseSnapshots((...args)=>fetch(...args));
-  const liveStub='data:text/javascript,'+encodeURIComponent('export const loadNflLiveStats=async()=>null;export const loadNflLiveSource=async()=>null;');
+  const liveStub='data:text/javascript,'+encodeURIComponent('export const loadLiveNflStats=async()=>null;export const loadLiveNflSource=async()=>null;');
  try{
   let playerSource=await readFile(new URL('../app/api/nfl/stats/route.ts',import.meta.url),'utf8');
   playerSource=playerSource.replace('from "../live-stats"','from '+JSON.stringify(liveStub)).replace("from '../live-stats'",'from '+JSON.stringify(liveStub))
