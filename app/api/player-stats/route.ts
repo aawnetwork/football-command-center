@@ -88,6 +88,12 @@ async function loadPlayerStats(request: Request) {
         if (requestedWeek === 1) return typeof event.date === "string" && event.date >= CFB_2026_WEEK_ZERO_CUTOFF;
         return true;
       });
+      if (events.length > 1 && (requestedWeek !== null || teamView)) {
+        return NextResponse.json(
+          { error: "Weekly CFB statistics are processed one game per request. Supply gameId and date." },
+          { status: 400 }
+        );
+      }
       summaries = await Promise.all(events.map(async (event: any) => {
         const eventGameId = Number(event.id);
         if (!eventGameId) return null;
