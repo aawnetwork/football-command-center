@@ -63,7 +63,7 @@ export function projectCfbWeeklyTeams(board:{season?:{year?:number;type?:number}
    }
   }
  });
- return {season:2026,week:week!,games:events.length,observedAt:new Date(now).toISOString(),rows,excludedNonFbs:excluded.size,unverifiedTeams:unknown.size,complete:false,pendingTeams:[...pending],completedTeams:[...completed]};
+ return {season:2026,week:week!,games:events.length,observedAt:new Date(now).toISOString(),rows,excludedNonFbs:excluded.size,unverifiedTeams:unknown.size,excludedTeamIds:[...excluded],unverifiedTeamIds:[...unknown],complete:false,pendingTeams:[...pending],completedTeams:[...completed]};
 }
 export function cfbWeeklyTeamLeaders(data:WeeklyTeams|null,category:string):(Leader & {rank:number})[] {
  if(!data||!Object.hasOwn(weeklyTeamFields,category))return [];
