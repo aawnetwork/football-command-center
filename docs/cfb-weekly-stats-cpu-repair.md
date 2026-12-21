@@ -4,13 +4,13 @@
 
 Cloudflare Workers Free has a 10 ms CPU budget per request. The former weekly player-stat route fetched and parsed every ESPN game summary in one invocation; a production request exceeded the budget and the Hub returned incomplete weekly data.
 
-The weekly client now makes one request per ESPN game. Each Worker invocation validates the selected 2026 regular-season week, game ID and event date, fetches one ESPN summary, and returns that game's player rows. The browser aggregates those responses in batches of four concurrent requests.
+The weekly client now makes one request per ESPN game/team pair. Each Worker invocation validates the selected 2026 regular-season week, game ID, team ID and event date, fetches one ESPN summary, and processes only that team's player rows. The browser aggregates those responses in batches of four concurrent team/game shards.
 
 Legacy multi-game weekly requests are rejected before summary fan-out so an old caller cannot recreate the CPU spike.
 
 ## History and team data
 
-Each game shard requests only that game's read-only Supabase history rows. A warm Worker isolate briefly caches the result by game ID, so retries and repeat requests do not repeat the RPC. This avoids loading and indexing every game's history rows in a week inside a single 10 ms Worker invocation.
+The two team shards for a game share only that game's read-only Supabase history rows. A warm Worker isolate caches the indexed result by game ID, so the second team shard and retries do not repeat the RPC or rebuild the index. This avoids loading and indexing every game's history rows in a week inside a single 10 ms Worker invocation.
 
 Team statistics use the same one-game request pattern. The browser merges per-game observations by game/team identity, retaining FBS membership exclusions and unverified-team information. The existing Week 7 team snapshot remains available.
 
