@@ -119,8 +119,8 @@ test("weekly history route batches read-only facts for the selected game IDs", a
   const path = new URL("../app/api/cfb/weekly-history/route.ts", import.meta.url);
   let source = await readFile(path, "utf8");
   source = source.replace(
-    'import { loadCfbPreviousHighs, type PreviousHigh } from "../../../lib/cfb-history";',
-    "type PreviousHigh = any; const loadCfbPreviousHighs = async ids => { globalThis.__historyCalls.push(ids); return globalThis.__historyFacts; };"
+    'import { getCloudflareContext } from "@opennextjs/cloudflare";\nimport { loadCfbPreviousHighs, type CfbHistoryRuntimeConfig, type PreviousHigh } from "../../../lib/cfb-history";',
+    "type PreviousHigh = any; const getCloudflareContext = () => ({ env: {} }); const loadCfbPreviousHighs = async ids => { globalThis.__historyCalls.push(ids); return globalThis.__historyFacts; };"
   );
   const { GET } = await import(moduleUrl(compile(source)));
   const originalCalls = globalThis.__historyCalls;
