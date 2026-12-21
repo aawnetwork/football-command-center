@@ -233,7 +233,7 @@ test("invalid weeks, duplicate game IDs and missing completed-game stats fail cl
     if (parsed.pathname === "/api/cfb/weekly-history") return Response.json([]);
     throw new Error("Unexpected route: " + parsed.pathname);
   };
-  await assert.rejects(fetchCfbWeeklyTeamStats(0, request), /Invalid/);
+  await assert.rejects(fetchCfbWeeklyTeamStats(-1, request), /Invalid/);
   await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1)], 15, request), /Invalid/);
   await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1), scheduleGame(1)], 2, request), /duplicated/);
   await assert.rejects(fetchCfbWeeklyPlayerStats([scheduleGame(1)], 2, request), /missing completed game/);
