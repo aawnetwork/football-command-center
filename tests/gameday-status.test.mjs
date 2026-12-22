@@ -45,7 +45,8 @@ test('CFB weekly leader propagation preserves statistics/order and resets with t
 test('NFL existing stats fetch propagates live status and clears it on the final snapshot without extra requests', async () => {
   const source = await readFile(new URL('../app/api/nfl/live-stats.ts', import.meta.url), 'utf8');
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
-    .replace('"../../lib/gameday-status"', JSON.stringify(new URL('../app/lib/gameday-status.ts', import.meta.url).href));
+    .replace('"../../lib/gameday-status"', JSON.stringify(new URL('../app/lib/gameday-status.ts', import.meta.url).href))
+    .replace(/import \{ stableGameDiscovery, observedGame, shouldReadGame \} from ['"]\.\.\/\.\.\/lib\/stats-v2\/stable-game-discovery['"];?/, 'const stableGameDiscovery = board => board; const observedGame = event => event; const shouldReadGame = () => true;');
   const { loadLiveNflStats } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
   const original = globalThis.fetch;
   let current = competition;

@@ -98,7 +98,7 @@ export function withCfbSeasonLive(data:Dataset, meta:Metadata, current:CurrentMo
  const combined:Dataset={...data,players:[...data.players],games:[...data.games],rows:prior,teams:{...data.teams}};
  const evidence:Metadata={...meta,names:{...meta.names},positions:{...meta.positions},conferences:{...meta.conferences}};
  for(const line of current.lines)for(const game of line.games){
-  if(game.week<=meta.throughWeek)continue;
+  // Merge by exact game identity even when a retained week contains a missing game.
   const event=current.events.find(e=>'espn:cfb:game:'+e.id===game.gameId),participants=event?.competitions?.[0]?.competitors??[];
   const home=participants.find(p=>p.homeAway==='home')?.team?.id,away=participants.find(p=>p.homeAway==='away')?.team?.id;
   if(!home||!away||home===away||![home,away].includes(game.team)||![home,away].includes(game.opponent))throw Error('Current season game identity unavailable');
@@ -112,8 +112,15 @@ export function withCfbSeasonLive(data:Dataset, meta:Metadata, current:CurrentMo
   const key=line.id+'|'+game.team,prior=evidence.positions[key]?.position;
   if(game.position&&(!prior||prior===game.position))evidence.positions[key]={position:game.position};
   else delete evidence.positions[key];
+  const existing=combined.rows.find(row=>combined.players[row[0]]===line.id&&combined.games[row[1]].id===game.gameId);
+  // A partial live snapshot must never overwrite an already-retained final player/game row.
+  // Missing player rows can still be backfilled; completed observations can correct them.
+  if(existing&&game.playingNow===true)continue;
+  const values=combined.columns.map((key,column)=>game.metrics[key as CardMetricKey]?.state==='value'
+    ? game.metrics[key as CardMetricKey].value
+    : existing?.[4][column]??null);
   combined.rows=combined.rows.filter(row=>!(combined.players[row[0]]===line.id&&combined.games[row[1]].id===game.gameId));
-  combined.rows.push([player,index,game.team,game.opponent,combined.columns.map(k=>game.metrics[k as CardMetricKey]?.value??null)]);
+  combined.rows.push([player,index,game.team,game.opponent,values]);
  }
  const before=buildCfbSeason({...data,rows:prior},meta,conference);
  const model=buildCfbSeason(combined,evidence,conference,Math.max(meta.throughWeek,week));
@@ -129,8 +136,9 @@ export function withCfbSeasonLive(data:Dataset, meta:Metadata, current:CurrentMo
   for(const participant of c?.competitors??[]){const team=participant.team?.id;if(team&&!current.lines.some(l=>l.games.some(g=>g.gameId==='espn:cfb:game:'+event.id&&g.team===team)))unavailableTeams.add(team);}
  }
  model.lines=model.lines.map(line=>{const live=liveById.get(line.id),games=live?.games.filter(g=>line.teams.includes(g.team))??[];
-  if(line.teams.some(team=>unavailableTeams.has(team))){const absent=Object.fromEntries(Object.keys(line.metrics).map(k=>[k,missing()])) as CfbMetrics;return {...line,metrics:absent,stints:line.stints.map(stint=>({...stint,metrics:absent})),playingNow:false,games};}
-  return {...line,playingNow:games.some(g=>g.playingNow),games};
+  // A missing current observation must not erase retained season totals.
+  const unavailable=line.teams.some(team=>unavailableTeams.has(team));
+  return {...line,playingNow:!unavailable&&games.some(g=>g.playingNow),games};
  });
  return model;
 }
@@ -139,7 +147,7 @@ export function retainedCfbPositions(){
  if(!validHistory)throw Error('Retained position evidence fingerprint mismatch');
  return Object.entries(metadata.positions).map(([key,row])=>{const [player,teamId]=key.split('|');return {season:2026,teamId,athleteId:player.split(':').at(-1)!,position:row.position};});
 }
-const liveObservations=new Map<string,{model:ReturnType<typeof buildCfbSeason>;conference:string|null;week:number;observedAt:string}>();
+const liveObservations=new Map<string,{model:ReturnType<typeof buildCfbSeason>;conference:string|null;week:number;observedAt:string;collection:CurrentModel['collection'];addedGames:number}>();
 const dataset=history as unknown as Dataset, meta=metadata as Metadata;
 // History deliberately retains nullable display assets. Reuse the verified
 // season-specific directory by exact ESPN team ID, without touching source facts.
@@ -172,9 +180,6 @@ export function cfbSeasonResponse(params:URLSearchParams,view:string,category:Ca
   if(current){
     if(current.period.season!==meta.season||current.period.phase!=='REG'||current.period.week===null||current.period.week>meta.throughWeek+1){
       cutoffWarning=`Current provider period cannot be added: intervening completed weeks are not retained.`;current=undefined;
-    }else if(current.period.week<=meta.throughWeek){
-      // Fixed history already includes these games; never relabel it as freshly observed.
-      current=undefined;
     }else if(current.collection.observedGames===0){
       if(current.collection.expectedGames>0)cutoffWarning='No current-week player observations could be validated.';
       current=undefined;
@@ -184,8 +189,14 @@ export function cfbSeasonResponse(params:URLSearchParams,view:string,category:Ca
     }
   }
   if(!model){model=buildCfbSeason(dataset,meta,conference);if(models.size>=16)models.delete(models.keys().next().value!);models.set(key,model);}
-  const snapshot=current?crypto.randomUUID():`cfb-season-week${meta.throughWeek}-${revision}:${key}`;
-  if(current){while(liveObservations.size>=4)liveObservations.delete(liveObservations.keys().next().value!);liveObservations.set(snapshot,{model,conference,week:current.period.week!,observedAt:current.checkedAt});}
+  const retainedFinal=!current?[...liveObservations.entries()]
+    .filter(([,value])=>value.conference===conference&&value.model.lines.every(line=>!line.playingNow))
+    .sort((a,b)=>Date.parse(b[1].observedAt)-Date.parse(a[1].observedAt))[0]:undefined;
+  if(retainedFinal)model=retainedFinal[1].model;
+  const addedGames=current?current.events.filter(event=>!dataset.games.some(game=>game.id==='espn:cfb:game:'+event.id)).length:0;
+  const snapshot=current?crypto.randomUUID():retainedFinal?.[0]??`cfb-season-week${meta.throughWeek}-${revision}:${key}`;
+  if(current){while(liveObservations.size>=4)liveObservations.delete(liveObservations.keys().next().value!);liveObservations.set(snapshot,{model,conference,week:current.period.week!,observedAt:current.checkedAt,collection:current.collection,addedGames});}
+  const effectiveObservation=current?{week:current.period.week!,observedAt:current.checkedAt,collection:current.collection,addedGames}:retainedFinal?{week:retainedFinal[1].week,observedAt:retainedFinal[1].observedAt,collection:retainedFinal[1].collection,addedGames:retainedFinal[1].addedGames}:undefined;
   const period={season:2026,phase:'REG' as const,week:null};
   if(view==='details'){
     const ids=params.get('players')?.split(',')??[];
@@ -199,8 +210,8 @@ export function cfbSeasonResponse(params:URLSearchParams,view:string,category:Ca
     return [metric,{status:supportedPlayers?'reported-values':'unverified',supportedPlayers,candidatePlayers:candidates.length,missingPlayers:candidates.length-supportedPlayers-notApplicablePlayers,notApplicablePlayers}];
   }));
   const warnings=[...(cutoffWarning?[`Latest retained totals through Week ${meta.throughWeek}. ${cutoffWarning} Later games are not included; these totals are not current.`]:[]),`Totals require a reported value in every retained player appearance; missing game lines are not zeros. This is not national leaderboard certification.`,`${model.unresolvedPassers} observed passers have unverified positions; ${model.nonQbPassers} are verified non-QBs and excluded from QB rankings. Position evidence is season-qualified, not archived game-time evidence.`,`Defensive interception season totals are unavailable: absent interception rows do not establish zero. Targets, assisted tackles and unsupported breakdowns remain unavailable.`];
-  return Response.json({version:1,snapshot,period,throughWeek:meta.throughWeek,updateUnavailable:Boolean(cutoffWarning),cutoffWarning:cutoffWarning?`Latest retained totals through Week ${meta.throughWeek}. ${cutoffWarning} Later games are not included; these totals are not current.`:undefined,liveWeek:current?.period.week,observationAt:current?.checkedAt??observationAt,observationRange:{from:observed[0],through:current?.checkedAt??observationAt},scope:'retained-espn-season',complete:false,rankScope:'reported-values',independentNationalCertification:false,
-    sourceAttribution:current?`ESPN retained season base through Week ${meta.throughWeek} + reported Week ${current.period.week} observations (in-progress games provisional; collection may be incomplete)`:`ESPN retained appearances · Season snapshot through Week ${meta.throughWeek} · ${history.games.length} completed games (Weeks 1–${meta.throughWeek})`,
-    coveredGames:history.games.length+(current&&current.period.week!>meta.throughWeek?current.collection.observedGames:0),currentCollection:current?.collection,retainedAppearances:model.appearances,confidence,columns,displayColumns:columns,teams:seasonTeams,conferences,logos:Object.fromEntries(Object.entries(seasonTeams).map(([id,team])=>[id,team.logo])),coverage:{warnings},sources:{live:{status:current?'partial':'completed-snapshot'}},
+  return Response.json({version:1,snapshot,period,throughWeek:meta.throughWeek,updateUnavailable:Boolean(cutoffWarning),cutoffWarning:cutoffWarning?`Latest retained totals through Week ${meta.throughWeek}. ${cutoffWarning} Later games are not included; these totals are not current.`:undefined,liveWeek:effectiveObservation?.week,observationAt:effectiveObservation?.observedAt??observationAt,observationRange:{from:observed[0],through:effectiveObservation?.observedAt??observationAt},scope:'retained-espn-season',complete:false,rankScope:'reported-values',independentNationalCertification:false,
+    sourceAttribution:current?`ESPN retained season base through Week ${meta.throughWeek} + reported Week ${current.period.week} observations (in-progress games provisional; collection may be incomplete)`:retainedFinal?`ESPN retained season base through Week ${meta.throughWeek} + final Week ${retainedFinal[1].week} observation retained in process`:`ESPN retained appearances · Season snapshot through Week ${meta.throughWeek} · ${history.games.length} completed games (Weeks 1–${meta.throughWeek})`,
+    coveredGames:history.games.length+(effectiveObservation?.addedGames??0),currentCollection:effectiveObservation?.collection,retainedAppearances:model.appearances,confidence,columns,displayColumns:columns,teams:seasonTeams,conferences,logos:Object.fromEntries(Object.entries(seasonTeams).map(([id,team])=>[id,team.logo])),coverage:{warnings},sources:{live:{status:current?'partial':'completed-snapshot'}},
     lines:candidates.map(line=>({id:line.id,name:line.name,teams:line.teams,playingNow:line.playingNow,values:columns.map(metric=>line.metrics[metric].value),notApplicable:columns.filter(metric=>line.metrics[metric].state==='not-applicable')}))},{headers});
 }

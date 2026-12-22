@@ -46,17 +46,17 @@ test('Standings secondary navigation, conference filters and league-specific mod
   const team={team:'Example',abbreviation:'EX',logo:null,overall:'5-1',conference:'3-0',division:'2-0',winPct:'.833',streak:'W2',seed:'1'};
   const state=[2026,[{name:sport==='CFB'?'ACC':'AFC East',conference:sport==='CFB'?'ACC':'AFC',teams:[team]}],'All','conferences','divisions',true,false,null];let index=0;
   const react={useState:()=>{const i=index++;return[state[i],v=>state[i]=v];},useEffect(){},useMemo:fn=>fn()};
-  const {StandingsPanel}=load('app/features/standings/StandingsPanel.tsx',{'react':react,'./CfbRankings':{CfbRankings:()=>createElement('p',null,'Rankings fixture')}});
+  const {StandingsPanel}=load('app/features/standings/StandingsPanel.tsx',{'react':react,'./CfbRankings':{CfbRankings:()=>createElement('p',null,'Rankings fixture')},'../football/PlayoffBracket':{PlayoffBracket:({league})=>createElement('p',null,league==='NFL'?'AFC Playoff Bracket':'CFP Bracket')}});
   const render=()=>{index=0;return StandingsPanel({sport});};
   const tree=render(),markup=html(tree);assert.ok(markup.indexOf('centre-secondary-nav')<markup.indexOf('<h2>Standings'));
   assert.match(markup,/Example/);
   const buttons=elements(tree,'button');
   if(sport==='CFB'){
-   assert.deepEqual(buttons.map(b=>b.props.children),['Conferences','Rankings']);
-   buttons[1].props.onClick();assert.match(html(render()),/Rankings fixture/);
+   assert.deepEqual(buttons.map(b=>b.props.children),['Conferences','CFP Bracket','Rankings']);
+   buttons[2].props.onClick();assert.match(html(render()),/Rankings fixture/);
    buttons[0].props.onClick();state[2]='Unknown';assert.doesNotMatch(html(render()),/>Example</);state[2]='ACC';assert.match(html(render()),/Example/);
   }else{
-   assert.deepEqual(buttons.map(b=>b.props.children),['Divisions','Playoff Picture']);buttons[1].props.onClick();assert.match(html(render()),/AFC Playoff Picture/);
+   assert.deepEqual(buttons.map(b=>b.props.children),['Divisions','Playoff Bracket','Playoff Picture']);buttons[2].props.onClick();assert.match(html(render()),/AFC Playoff Picture/);
    state[5]=false;assert.doesNotMatch(html(render()),/>Playoff Picture<\/button>/);
   }
  }

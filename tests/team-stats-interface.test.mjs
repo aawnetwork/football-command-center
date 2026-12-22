@@ -23,7 +23,7 @@ const {projectWeeklyTeams}=await import(await compile(file('app/lib/nfl-weekly-t
 const weeklyNfl=()=>({season:2026,mode:'weekly',week:2,availableWeeks:[1,2],stats:projectWeeklyTeams(fixture,2,fixture.observedAt),coverage:'Reported net team boxscores only.'});
 const cfbId=Object.keys(metadata.teams).find(id=>metadata.teams[id].ncaa==='Ohio St.');
 const cfbOther=Object.keys(metadata.teams).find(id=>metadata.teams[id].conferenceId!==metadata.teams[cfbId].conferenceId);
-const weekData=()=>({season:2026,week:7,games:1,complete:false,observedAt:'2026-10-20T12:00Z',excludedNonFbs:0,unverifiedTeams:0,rows:[cfbId,cfbOther].map((id,i)=>({teamId:'espn:cfb:team:'+id,team:metadata.teams[id].name,gameId:'espn:cfb:game:123',values:{'total-offense':i?null:0,'passing-offense':i?50:0,'rushing-offense':i?null:0,'total-defense':i?10:0,sacks:i?0.5:0}}))});
+const weekData=(week=7)=>({season:2026,week,games:1,complete:false,observedAt:'2026-10-20T12:00Z',excludedNonFbs:0,unverifiedTeams:0,rows:[cfbId,cfbOther].map((id,i)=>({teamId:'espn:cfb:team:'+id,team:metadata.teams[id].name,gameId:'espn:cfb:game:123',values:{'total-offense':i?null:0,'passing-offense':i?50:0,'rushing-offense':i?null:0,'total-defense':i?10:0,sacks:i?0.5:0}}))});
 test('compact column groups expose only appropriate league/period metrics and units',()=>{
  assert.equal(teamColumns('NFL','weekly','Offense').length,4);assert.equal(teamColumns('NFL','weekly','Defense').length,5);assert.equal(teamColumns('CFB','weekly','Offense').length,3);assert.equal(teamColumns('CFB','weekly','Defense').length,6);
  for(const league of ['NFL','CFB']){assert.equal(teamColumns(league,'weekly','Other').length,0);assert.equal(teamColumns(league,'season','Other').length,1);}
@@ -50,6 +50,12 @@ test('CFB uses exact FBS membership, reports missing values, and keeps tackles s
  assert.equal(data.rows.find(r=>r.id===cfbOther).values['total-defense'],10);assert.equal(data.rows.find(r=>r.id===cfbOther).values.sacks,.5);
  const conflict=weekData();conflict.rows.push(conflict.rows[0]);assert.equal(cfbWeeklyData(conflict,'7',columns).rows.find(r=>r.id===cfbId).values['total-offense'],null);
 });
+test('CFB Week 0 is a valid regular-season Team Stats period and remains selectable',()=>{
+ const columns=[...teamColumns('CFB','weekly','Offense'),...teamColumns('CFB','weekly','Defense')];
+ const data=cfbWeeklyData(weekData(0),'0',columns);
+ assert.equal(data.week,0);assert.deepEqual(data.availableWeeks,Array.from({length:17},(_,i)=>i));
+ assert.equal(data.rows.length,2);assert.throws(()=>cfbWeeklyData(weekData(1),'0',columns),/period/);
+});
 test('conference selection recalculates competition ranks; search retains those ranks and true zeros',()=>{
  const rows=[{id:'a',name:'Alpha',aliases:['School A'],conferenceId:'1',values:{x:10}},{id:'b',name:'Beta',aliases:[],conferenceId:'2',values:{x:20}},{id:'c',name:'Charlie',aliases:[],conferenceId:'1',values:{x:10}},{id:'d',name:'Delta',aliases:[],conferenceId:'1',values:{x:0}},{id:'e',name:'Echo',aliases:[],conferenceId:null,values:{x:null}}];
  const all=rankTeamRows(rows,'x',false,'','');assert.equal(all.rows[0].id,'b');assert.equal(all.rows.find(r=>r.id==='a').rank,2);assert.equal(all.rows.at(-1).rank,null);
@@ -63,8 +69,14 @@ test('NCAA Season joins exact identities across columns, retains independent cut
  assert.equal(cfbSeasonData(records.map(r=>({...r,sourceUpdated:'unknown'})),columns).rows[0].values['total-offense'],null);
 });
 test('request selection is bounded, Current Week stays automatic and malformed periods fail safely',async()=>{
- for(const [league,mode,week,match] of [['NFL','weekly','','/api/nfl/team-stats?mode=weekly'],['NFL','season','7','/api/nfl/team-stats?mode=season'],['CFB','weekly','','/api/player-stats?view=teams']]){
-  const calls=[];await loadTeamStats(league,mode,week,'Offense',async url=>{calls.push(url);return Response.json(league==='CFB'?weekData():mode==='weekly'?weeklyNfl():{season:2026,mode:'season',week:null,stats:[]});});assert.deepEqual(calls,[match]);
+ for(const [league,mode,week,match] of [['NFL','weekly','','/api/nfl/team-stats?mode=weekly'],['NFL','season','7','/api/nfl/team-stats?mode=season'],['CFB','weekly','','/api/player-stats?view=teams&week=7']]){
+  const calls=[];await loadTeamStats(league,mode,week,'Offense',async url=>{
+   calls.push(url);
+   if(league==='CFB'&&url==='/api/cfb/weekly-scoreboard')return Response.json({week:{number:7},season:{year:2026,type:2},events:[]});
+   if(league==='CFB'&&url==='/cfb-team-week7-2026.json')return Response.json(weekData());
+   return Response.json(mode==='weekly'?weeklyNfl():{season:2026,mode:'season',week:null,stats:[]});
+  });
+  assert.deepEqual(calls,league==='CFB'?['/api/cfb/weekly-scoreboard','/cfb-team-week7-2026.json']:[match]);
  }
  await assert.rejects(loadTeamStats('NFL','weekly','3','Offense',async()=>Response.json(weeklyNfl())),/period/);assert.throws(()=>cfbWeeklyData({...weekData(),season:2025},'',teamColumns('CFB','weekly','Offense')),/period/);
 });
@@ -77,8 +89,10 @@ test('CFB Season uses at most two category requests concurrently and isolates fa
 });
 test('Team checks preserve user-owned state, reject overlapping work and ignore cancelled/late responses',async()=>{
  let resolve,calls=0,timer,checked=0,cleared=0;const saved={group:'Defense',conference:'1',search:'Ohio',metric:'sacks'};
- const stop=startTeamChecks({load:()=>{calls++;return new Promise(r=>resolve=r);},clear:()=>cleared++,success:()=>checked++,failure:()=>assert.fail('failure'),checking(){},setTimer:(fn,delay)=>{assert.equal(delay,30000);timer=fn;return 1;},clearTimer(){},now:()=>100});
- await new Promise(r=>setImmediate(r));assert.equal(cleared,1);await timer();assert.equal(calls,1);resolve({});await new Promise(r=>setImmediate(r));assert.equal(checked,1);const work=timer();assert.equal(calls,2);stop();resolve({});await work;assert.equal(checked,1);assert.deepEqual(saved,{group:'Defense',conference:'1',search:'Ohio',metric:'sacks'});
+ const stop=startTeamChecks({load:()=>{calls++;return new Promise(r=>resolve=r);},clear:()=>cleared++,success:()=>checked++,failure:()=>assert.fail('failure'),checking(){},setTimer:(fn,delay)=>{assert.equal(delay,30000);timer=fn;return 1;},clearTimer(){cleared++;},now:()=>100});
+ await new Promise(r=>setImmediate(r));assert.equal(cleared,1);assert.equal(calls,1);assert.equal(timer,undefined);
+ resolve({});await new Promise(r=>setImmediate(r));assert.equal(checked,1);assert.equal(typeof timer,'function');
+ const work=timer();assert.equal(calls,2);stop();resolve({});await work;assert.equal(checked,1);assert.equal(cleared,2);assert.deepEqual(saved,{group:'Defense',conference:'1',search:'Ohio',metric:'sacks'});
 });
 test('failed checks retry without poisoning the next successful response',async()=>{
  let timer,fail=true,errors=0,success=0;const stop=startTeamChecks({load:async()=>{if(fail)throw Error('offline');return {};},clear(){},success:()=>success++,failure:()=>errors++,checking(){},setTimer:fn=>{timer=fn;return 1;},clearTimer(){}});
@@ -96,7 +110,8 @@ test('actual table shows multi-column zero/missing values and a useful whole-met
  const available=renderToStaticMarkup(createElement(TeamStatsTable,{...props,metric:'passing-offense',ranked:rankTeamRows(data.rows,'passing-offense',false,'','')}));assert.match(available,/Dallas Cowboys/);assert.match(available,/>100<\/td>/);assert.match(available,/>0<\/td>/);assert.match(available,/>—<\/td>/);assert.match(available,/aria-sort="descending"/);
 });
 test('actual controls match Player Stats, league branding and isolated integration; no public exports',async()=>{
- for(const league of ['NFL','CFB']){const html=renderToStaticMarkup(createElement(TeamStats,{league}));assert.match(html,/Period/);assert.match(html,/Current Week/);assert.match(html,/Find a team/);assert.match(html,/Offense/);assert.match(html,/Defense/);assert.equal(html.includes('<label>Conference'),league==='CFB');assert.doesNotMatch(html,/Export|Development tools/);assert.equal((html.match(/<h2>Stats<\/h2>/g)??[]).length,1);}
- for(const league of ['nfl','cfb']){const page=await read(`app/${league}/page.tsx`);assert.match(page,new RegExp(`statsPreview.teams && <TeamStats league="${league.toUpperCase()}"`));assert.match(page,/!statsPreview.enabled && !statsPreview.teams/);assert.match(page,/statsPreview.enabled \|\| statsPreview.teams/);assert.match(page,/statsPreview.select\(false\)/);}
+ for(const league of ['NFL','CFB']){const html=renderToStaticMarkup(createElement(TeamStats,{league}));assert.match(html,/Period/);assert.match(html,/Current Week/);assert.match(html,/Find a team/);if(league==='CFB'){assert.match(html,/option value="0">Week 0/);assert.match(html,/option value="1">Week 1/);}assert.match(html,/Offense/);assert.match(html,/Defense/);assert.equal(html.includes('<label>Conference'),league==='CFB');assert.doesNotMatch(html,/Export|Development tools/);assert.equal((html.match(/<h2>Stats<\/h2>/g)??[]).length,1);}
+ 
+ for(const league of ['nfl','cfb']){const page=await read(`app/${league}/page.tsx`);assert.match(page,new RegExp(`statsPreview.teams && <TeamStats league="${league.toUpperCase()}"`));assert.match(page,/!statsPreview.enabled && !statsPreview.teams/);assert.match(page,/statsPreview.enabled \|\| statsPreview.teams/);assert.match(page,/statsPreview.select\(false\)/);if(league==='cfb')assert.ok(page.includes('cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, true)'));}
  assert.match(componentSource,/sourceGroup=league==='CFB'&&mode==='season'\?group:'Offense'/);assert.match(componentSource,/controller.abort/);assert.match(componentSource,/rankTeamRows/);
 });

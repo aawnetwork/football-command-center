@@ -11,7 +11,7 @@ export type Mode='weekly'|'season';
 export type Group='Offense'|'Defense'|'Other';
 export type Column={id:string;label:string;unit:string;lower?:boolean;decimals?:number;explanation:string};
 export type TeamRow={id:string;name:string;logo?:string|null;conferenceId?:string|null;aliases:string[];pending?:boolean;gamesPlayed?:number;values:Record<string,number|null>};
-export type TeamData={rows:TeamRow[];week:number|null;availableWeeks:number[];coverage:Record<string,string>;cutoffs:Record<string,string[]>;warnings:string[];observedAt?:string;throughWeek?:number;snapshot?:boolean;passingBasis?:'net'|'gross';historical?:boolean};
+export type TeamData={rows:TeamRow[];week:number|null;availableWeeks:number[];coverage:Record<string,string>;cutoffs:Record<string,string[]>;warnings:string[];observedAt?:string;throughWeek?:number;snapshot?:boolean;passingBasis?:'net'|'gross';historical?:boolean;refreshable?:boolean};
 export const conferences=Object.entries(cfbTeams.conferences).map(([id,name])=>({id,name}));
 const teamMetadata=cfbTeams.teams as Record<string,{name:string;ncaa:string;conferenceId:string|null;logo:string|null}>;
 const ncaaIds=new Map(Object.entries(teamMetadata).map(([id,t])=>[t.ncaa,id]));
@@ -45,7 +45,7 @@ export function teamRefreshLabel(mode:Mode,week:string,data:TeamData|null,metric
   const cutoffs=data?.cutoffs[metric]??[];
   return cutoffs.length?`Season snapshot · ${cutoffs.map(s=>s.match(/Through games .+$/i)?.[0]??'cutoff unavailable').join(' · ')}`:'Season snapshot · Source cutoff unavailable';
  }
- return data?.snapshot||week&&data?.historical?'Historical week · Reported snapshot; display checked every 30 seconds':week?'Selected week · Automatic checks every 30 seconds':'Current Week · Automatic checks every 30 seconds';
+ return data?.snapshot||week&&data?.historical?'Historical week · Reported snapshot; checked on selection':week?'Selected week · Checked on selection':data?.refreshable===false?'Current Week · No active games; checked on selection':'Current Week · Automatic checks every 30 seconds';
 }
 const blank=(columns:Column[])=>Object.fromEntries(columns.map(c=>[c.id,null])) as Record<string,number|null>;
 export function nflTeamData(body:{season:number;mode:string;week:number|null;stats:Record<string,string>[];coverage?:string;availableWeeks?:number[];throughWeek?:number;snapshot?:boolean;passingBasis?:'net'|'gross'},mode:Mode,week:string,columns:Column[]):TeamData{
@@ -56,13 +56,13 @@ export function nflTeamData(body:{season:number;mode:string;week:number|null;sta
  return {rows,week:body.week,availableWeeks:body.availableWeeks??[],snapshot:body.snapshot,throughWeek:body.throughWeek,passingBasis:body.passingBasis,coverage:Object.fromEntries(columns.map(c=>[c.id,mode==='season'&&body.passingBasis==='net'&&c.id==='turnover-margin'?'Complete team turnover figures are not retained.':body.coverage??(mode==='season'?seasonTeamCoverage(source,c.id):'ESPN reported team boxscores.')])),cutoffs:{},warnings:[]};
 }
 export function cfbWeeklyData(data:WeeklyTeams,week:string,columns:Column[]):TeamData{
- if(data.season!==2026||!Number.isInteger(data.week)||data.week<1||data.week>16||week!==''&&data.week!==Number(week))throw Error('CFB team period does not match selection');
+ if(data.season!==2026||!Number.isInteger(data.week)||data.week<0||data.week>16||week!==''&&data.week!==Number(week))throw Error('CFB team period does not match selection');
  const unknown=new Set(data.rows.filter(row=>!row.teamId.startsWith('espn:cfb:team:')||!teamMetadata[row.teamId.slice('espn:cfb:team:'.length)]).map(row=>row.teamId));
  data={...data,rows:data.rows.filter(row=>!unknown.has(row.teamId)),unverifiedTeams:data.unverifiedTeams+unknown.size};
  const selected=new Map<string,TeamRow>();
  for(const raw of data.rows){const id=raw.teamId.replace(/^espn:cfb:team:/,'');const t=teamMetadata[id];if(!t||raw.teamId!=='espn:cfb:team:'+id)continue;if(!selected.has(id))selected.set(id,{id,name:t.name,logo:t.logo,conferenceId:t.conferenceId,aliases:[t.ncaa],pending:data.pendingTeams?.includes(raw.teamId),values:blank(columns)});}
  for(const column of columns)for(const leader of cfbWeeklyTeamLeaders(data,column.id)){const row=selected.get(leader.playerId.replace('espn:cfb:team:',''));if(row)row.values[column.id]=leader.value;}
- return {rows:[...selected.values()],week:data.week,availableWeeks:Array.from({length:16},(_,i)=>i+1),observedAt:data.observedAt,snapshot:data.snapshot,historical:data.rows.length>0&&data.rows.every(row=>data.completedTeams?.includes(row.teamId)),coverage:Object.fromEntries(columns.map(c=>[c.id,`${data.snapshot?'ESPN saved final boxscores':'ESPN team boxscores'} · ${data.games} fixtures tracked. Rankings cover reported FBS values only.${data.unverifiedTeams?' Teams with unverified membership are excluded.':''}`])),cutoffs:{},warnings:[]};
+ return {rows:[...selected.values()],week:data.week,availableWeeks:Array.from({length:17},(_,i)=>i),observedAt:data.observedAt,snapshot:data.snapshot,refreshable:data.refreshable,historical:data.rows.length>0&&data.rows.every(row=>data.completedTeams?.includes(row.teamId)),coverage:Object.fromEntries(columns.map(c=>[c.id,`${data.snapshot?'ESPN saved final boxscores':'ESPN team boxscores'} · ${data.games} fixtures tracked. Rankings cover reported FBS values only.${data.unverifiedTeams?' Teams with unverified membership are excluded.':''}`])),cutoffs:{},warnings:[]};
 }
 export function cfbSeasonData(records:SeasonStat[],columns:Column[],failed:string[]=[]):TeamData{
  const selected=new Map<string,TeamRow>(),coverage:Record<string,string>={},cutoffs:Record<string,string[]>={};

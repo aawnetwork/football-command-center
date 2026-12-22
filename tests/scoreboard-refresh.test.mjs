@@ -41,7 +41,7 @@ for (const league of ['cfb', 'nfl']) {
   }
   visit(ast);
   assert.ok(callback);
-  const names = 'activeTab,seasonIndicators,gamesLoading,selectedWeek,selectedGameWeek,window,fetch,getScoreboardRefreshDelay,setGamesLoading,setLoading,setGamesError,setSeasonGames,setCurrentWeek,setSelectedWeek,setGames,setGamesCheck,setGameSeason,setRivalryGames,setUpsets,recordDataCheck,isRivalryGame,detectUpsets,setCurrentGameWeek,setSelectedGameWeek,getGameImportance,console';
+  const names = 'activeTab,seasonIndicators,gamesLoading,selectedWeek,selectedGameWeek,window,fetch,fetchCfbWeeklyScoreboard,getScoreboardRefreshDelay,setGamesLoading,setLoading,setGamesError,setSeasonGames,setCurrentWeek,setSelectedWeek,setGames,setGamesCheck,setGameSeason,setRivalryGames,setUpsets,recordDataCheck,isRivalryGame,detectUpsets,setCurrentGameWeek,setSelectedGameWeek,getGameImportance,console';
   const js = ts.transpileModule(`export function run(env) { const {${names}} = env; return (${callback})(); }`, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   const { run } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 
@@ -55,7 +55,8 @@ for (const league of ['cfb', 'nfl']) {
       activeTab: 'games', seasonIndicators: false, gamesLoading: true,
       selectedWeek: 1, selectedGameWeek: 1, getScoreboardRefreshDelay,
       window: { setTimeout(fn, delay) { delays.push(delay); return setTimeout(fn, delay); }, clearTimeout },
-      fetch: async url => { assert.equal(url, league === 'cfb' ? '/api/scoreboard?week=1' : '/api/nfl/scoreboard?week=1'); calls++; if (response instanceof Error) throw response; if (response === 'http-error') return Response.json({}, { status: 503 }); return Response.json({ games: response }); },
+      fetch: async url => { assert.equal(url, league === 'cfb' ? '/api/cfb/weekly-scoreboard?week=1' : '/api/nfl/scoreboard?week=1'); calls++; if (response instanceof Error) throw response; if (response === 'http-error') return Response.json({}, { status: 503 }); return Response.json({ games: response, week: 1 }); },
+      fetchCfbWeeklyScoreboard: async (week, request) => { const result = await request(week === null ? '/api/cfb/weekly-scoreboard' : '/api/cfb/weekly-scoreboard?week=' + week); if (!result.ok) throw Error('scoreboard request failed'); return { ...(await result.json()), week: week ?? 1 }; },
       setGames: games => snapshots.push(games), isRivalryGame: () => null,
       detectUpsets: () => [], getGameImportance: () => ({ importance: 0, reasons: [] }),
       console: { error: noop },

@@ -9,8 +9,11 @@ import { filterCfbConference } from './cfb-statlines';
 import { NFL_METRICS, NFL_RATES, NFL_DERIVED, type Category } from './nfl-statlines';
 import type { EspnEvent, EspnSummary } from './nfl-source-types';
 type Model = ReturnType<typeof buildReportedCfbModel>&{events:EspnEvent[]};
+const observationStores=new WeakMap<Function,Map<string,{model:Model;expires:number;conference:string|null}>>();
+const isFinalModel=(model:Model)=>model.events.length>0&&model.events.every(event=>event.competitions?.[0]?.status?.type?.completed===true);
 export function createCfbStatsV2Route(discover:typeof stableGameDiscovery=stableGameDiscovery){
-const observations = new Map<string, { model: Model; expires: number; conference: string | null }>();
+const observations=observationStores.get(discover)??new Map<string,{model:Model;expires:number;conference:string|null}>();
+observationStores.set(discover,observations);
 const pending = new Map<string, Promise<Model>>();
 async function json(url: string) { return (await publicSource(url)).value as { season?: {year?:number;type?:number}; leagues?: {season?: {year?:number;type?:{type?:number}}}[]; week?:{number?:number}; events?:EspnEvent[] }; }
 async function scoreboard(week: number | null, calendar = false) {
@@ -37,13 +40,20 @@ async function load(week: number | null, calendar = false) {
   if (!operation) {
     if (pending.size >= 4) throw Error('Too many active selections');
     operation = (async () => {
-      const { selected, events } = await scoreboard(week, calendar);
+      const { selected, events: scoreboardEvents } = await scoreboard(week, calendar);
+      // If ESPN drops a just-final game from the slate, recheck the last retained
+      // final observation by its exact event IDs instead of losing its final stats.
+      const retained=scoreboardEvents.length===0?[...observations.values()]
+        .filter(entry=>entry.expires>Date.now()&&entry.model.period.week===selected&&isFinalModel(entry.model))
+        .sort((a,b)=>Date.parse(b.model.checkedAt)-Date.parse(a.model.checkedAt))[0]:undefined;
+      const events=retained?retained.model.events.map(event=>({...event})):scoreboardEvents;
       // Small batches bound provider concurrency. No history downloads or card requests.
       const summaries: (EspnSummary|null)[] = [];
       for (let i=0;i<events.length;i+=6) summaries.push(...await Promise.all(events.slice(i,i+6).map(async event => {
-        if (!shouldReadGame(event)) return null;
+        if (!retained&&!shouldReadGame(event)) return null;
         try { const summary=(await publicSource(`https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event=${event.id}`)).value as EspnSummary;const observed=observedGame(event,summary,2026,selected === 0 ? 1 : selected);Object.assign(event,observed);return summary; } catch { return null; }
       })));
+      if(retained&&summaries.some(summary=>!summary))return retained.model;
       const retainedPositions=retainedCfbPositions();
       const teamIds=[...new Set(summaries.flatMap(summary=>summary?.boxscore?.players?.filter(box=>isVerifiedCfbFbsTeam(box.team?.id)&&box.statistics?.some(group=>group.name==='passing'&&group.athletes?.some(row=>/^[1-9]\d*$/.test(row.athlete?.id??'')&&!row.athlete?.position?.abbreviation&&!retainedPositions.some(p=>p.teamId===box.team?.id&&p.athleteId===row.athlete?.id)))).map(box=>box.team?.id).filter((id):id is string=>Boolean(id&&/^[1-9]\d*$/.test(id)))??[]))];
       const positions=[...retainedPositions,...(await batches(teamIds,async id=>{try{return (await publicSource(`https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/${id}/roster?season=2026`,true,input=>cfbRosterPositions(input,id,2026),'positions')).value as ReturnType<typeof cfbRosterPositions>;}catch{return [];}})).flat()];
@@ -76,8 +86,13 @@ async function GET(request: Request) {
       // Weekly and team statistics keep their existing independent behavior.
       let current:Model|undefined,updateFailure:string|undefined;
       if(view==='leaders'){
-        try{current=await load(null);}
-        catch{updateFailure='Live provider update is unavailable.';}
+        try{
+          current=await load(null);
+          if(current&&isFinalModel(current)){
+            const snapshot=crypto.randomUUID();while(observations.size>=4)observations.delete(observations.keys().next().value!);
+            observations.set(snapshot,{model:current,conference:params.get('conference'),expires:Date.now()+6*60*60*1000});
+          }
+        }catch{updateFailure='Live provider update is unavailable.';}
       }
       return cfbSeasonResponse(params,view,category,params.get('conference'),current,updateFailure);
     }
@@ -102,14 +117,14 @@ async function GET(request: Request) {
     // Keep the four bounded detail snapshots usable while idle; leaders are never served from this registry.
     if(view==='details') {
       const stored=observations.get(params.get('snapshot')??''), ids=params.get('players')?.split(',')??[];
-      if(!stored)return Response.json({error:'Refresh the leaderboard'},{status:409,headers});
+      if(!stored||stored.expires<=Date.now())return Response.json({error:'Refresh the leaderboard'},{status:409,headers});
       if(stored.conference!==conference||(week!==null&&week!==stored.model.period.week)||!ids.length||ids.length>20||new Set(ids).size!==ids.length||ids.some(id=>!stored.model.lines.some(line=>line.id===id)))return Response.json({error:'Invalid player selection'},{status:400,headers});
       return Response.json({snapshot:params.get('snapshot'),observationAt:stored.model.checkedAt,period:stored.model.period,lines:stored.model.lines.filter(line=>ids.includes(line.id)).map(line=>withReviewedCfbHistory(line, stored.model.period.week!, stored.model.period))},{headers});
     }
     if(!['QB','Rush','Rec','Def'].includes(category)||params.has('snapshot')||params.has('players'))return Response.json({error:'Invalid category'},{status:400,headers});
     const full=await load(week, calendar), model=conference?{...full,lines:filterCfbConference(full,conference)}:full, snapshot=crypto.randomUUID();
     while(observations.size>=4)observations.delete(observations.keys().next().value!);
-    observations.set(snapshot,{model,conference,expires:Date.now()+30000});
+    observations.set(snapshot,{model,conference,expires:Date.now()+(isFinalModel(model)?6*60*60*1000:30000)});
     const columns=[...Object.keys(NFL_METRICS),...Object.keys(NFL_RATES),...Object.keys(NFL_DERIVED)] as (keyof typeof model.lines[number]['metrics'])[];
     return Response.json({version:1,snapshot,observationAt:model.checkedAt,period:model.period,complete:false,confidence:cfbReportedConfidence(model,category),rankScope:'reported-values',independentNationalCertification:false,sourceAttribution:`ESPN reported player statistics · Week ${model.period.week}`,collection:{...model.collection,missingCategoryTeamObservations:model.collection.expectedTeamObservations-model.collection.teamGroups[category]},scope:'supplied-games',coveredGames:model.coveredGames,teamContextRows:model.teamContext.length,columns,teams:{...reviewedCfbHistoryTeams,...model.teams},conferences:[...new Map(Object.values(model.teams).filter(t=>t.conferenceId).map(t=>[t.conferenceId,t.conferenceName])).entries()].map(([id,name])=>({id,name})),logos:Object.fromEntries(Object.entries(model.teams).map(([id,t])=>[id,t.logo])),coverage:{warnings:['FBS-wide game coverage is unverified; these are players from the supplied ESPN games, not a complete league ranking',...model.issues]},sources:{live:{status:'partial'}},lines:model.lines.filter(line=>line.categories.includes(category)).map(line=>({id:line.id,name:line.name,teams:line.teams,playingNow:line.playingNow,values:columns.map(key=>line.metrics[key].value),notApplicable:columns.filter(key=>line.metrics[key].state==='not-applicable')}))},{headers});
   }catch(error){console.error('Local CFB Stats source check:',error instanceof Error?error.message:'unknown source error');return Response.json({error:'CFB source unavailable. Use the existing Stats view.'},{status:503,headers});}

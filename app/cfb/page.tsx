@@ -62,6 +62,7 @@ import { cfbRegularWeekOptions } from "../lib/cfb-week-options";
 import { rivalries } from "./data/rivalries";
 import type { BroadcastAvailability } from "../lib/broadcast-availability";
 import { getScoreboardRefreshDelay } from "../lib/scoreboard-refresh";
+import { fetchCfbWeeklyPlayerStats, fetchCfbWeeklyTeamStats, fetchCfbWeeklyScoreboard } from "../lib/cfb-weekly-fetch";
 import { withSeasonPlayingStatus } from "../lib/cfb-season-playing";
 import { detectUpsets, isUpsetLoss } from "../lib/cfb-upsets";
 
@@ -90,6 +91,7 @@ function Home() {
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [broadcastAvailability, setBroadcastAvailability] = useState<Record<number, BroadcastAvailability["platforms"]>>({});
   const gameIds = games.map((game) => game.id).join(",");
+  const gameStatusKey = games.map((game) => `${game.id}:${game.completed}:${game.live}`).join(",");
 
   const [tiers, setTiers] =
     useState<Record<number, Tier>>({});
@@ -295,18 +297,18 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
   }, [gameIds]);
 
   useEffect(() => {
-    // Direct Stats/Performances links still need the initial week/game context
-    // that previously came from visiting Games first. Season player indicators
-    // share this refresh loop; other off-Games views still load context once.
-    if (!seasonIndicators && activeTab !== "games" && (!gamesLoading || !["stats", "performances"].includes(activeTab))) {
-      return;
-    }
+    // Weekly player Stats and Performances need the selected week's game IDs.
+    // Historical slates load once; active slates refresh through the scoreboard timer.
+    const loadGamesForWeeklyStats =
+      activeTab === "performances" ||
+      (activeTab === "stats" && statsMode === "weekly" && statsView !== "team" && !statsPreview.enabled);
+    if (!seasonIndicators && activeTab !== "games" && !loadGamesForWeeklyStats) return;
 
     let cancelled = false;
     let refreshTimer: number | undefined;
 
     function scheduleRefresh(gamesData: Game[]) {
-      if (activeTab !== "games" && !seasonIndicators) return;
+      if (activeTab !== "games" && !seasonIndicators && !loadGamesForWeeklyStats) return;
       const delay = getScoreboardRefreshDelay(gamesData);
 
       if (delay !== null) {
@@ -325,24 +327,13 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
       setGamesError(null);
 
       try {
-        const response = await fetch(
-          seasonIndicators || selectedWeek === null
-            ? "/api/scoreboard"
-            : `/api/scoreboard?week=${selectedWeek}`,
-          seasonIndicators ? { cache: "no-store", signal: AbortSignal.timeout(15_000) } : undefined
+        const requestedWeek = seasonIndicators || selectedWeek === null ? null : selectedWeek;
+        const data = await fetchCfbWeeklyScoreboard(
+          requestedWeek,
+          fetch,
+          seasonIndicators ? AbortSignal.timeout(15_000) : undefined
         );
-
-        if (!response.ok) {
-          throw new Error(
-            "Failed to load games"
-          );
-        }
-
-        const data = await response.json();
-
-        const gamesData = Array.isArray(data)
-          ? data
-          : data.games ?? [];
+        const gamesData = data.games;
 
         if (cancelled) {
           return;
@@ -354,18 +345,14 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
           return;
         }
 
-        if (
-          !Array.isArray(data) &&
-          data.week != null &&
-          selectedWeek === null
-        ) {
+        if (data.week != null && selectedWeek === null) {
           setCurrentWeek(data.week);
           setSelectedWeek(data.week);
         }
 
         setGames(gamesData);
         setGamesCheck((previous) => recordDataCheck(previous, String(data.week ?? selectedWeek ?? "latest"), true, Date.now()));
-        setGameSeason(Array.isArray(data) ? null : data.season ?? null);
+        setGameSeason(data.season ?? null);
 
         setRivalryGames(
           gamesData
@@ -429,7 +416,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
         window.clearTimeout(refreshTimer);
       }
     };
-  }, [activeTab, selectedWeek, seasonIndicators]);
+  }, [activeTab, selectedWeek, seasonIndicators, statsMode, statsView, statsPreview.enabled]);
 
   useEffect(() => {
     if (activeTab !== "stats" || statsMode !== "season" || statsPreview.enabled || statsPreview.teams) return;
@@ -468,20 +455,41 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
 
   useEffect(() => {
     if (!teamWeekly) return;
-    let cancelled=false, pending=false;
-    queueMicrotask(()=>{if(!cancelled){setWeeklyTeams(null);setTeamWeeklyError("");}});
+    let cancelled = false, pending = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    queueMicrotask(() => { if (!cancelled) { setWeeklyTeams(null); setTeamWeeklyError(""); } });
     async function refreshTeams() {
-      if(pending)return;pending=true;
+      if (pending || cancelled) return;
+      pending = true;
       try {
-        const response=await fetch(`/api/player-stats?view=teams${teamWeek===null?'':`&week=${teamWeek}`}`,{cache:'no-store'});
-        const body=await response.json();if(!response.ok)throw Error('Weekly team observations unavailable');
-        if(!cancelled){setWeeklyTeams(body);setTeamWeeklyError("");setTeamWeeklyCheck(previous=>recordDataCheck(previous,String(teamWeek??'current'),true,Date.now()));}
-      } catch {if(!cancelled){setWeeklyTeams(null);setTeamWeeklyError('Weekly team statistics could not be checked. Unsupported values are not ranked.');setTeamWeeklyCheck(previous=>recordDataCheck(previous,String(teamWeek??'current'),false,Date.now()));}}
-      finally{pending=false;}
+        const body = await fetchCfbWeeklyTeamStats(teamWeek, fetch, controller.signal);
+        if (!cancelled) {
+          setWeeklyTeams(body);
+          setTeamWeeklyError("");
+          setTeamWeeklyCheck(previous => recordDataCheck(previous, String(teamWeek ?? "current"), true, Date.now()));
+          if (teamWeek === null && body.refreshable) {
+            timer = setTimeout(refreshTeams, 30_000);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setWeeklyTeams(null);
+          setTeamWeeklyError("Weekly team statistics could not be checked. Unsupported values are not ranked.");
+          setTeamWeeklyCheck(previous => recordDataCheck(previous, String(teamWeek ?? "current"), false, Date.now()));
+          if (teamWeek === null) timer = setTimeout(refreshTeams, 60_000);
+        }
+      } finally {
+        pending = false;
+      }
     }
-    void refreshTeams();const timer=setInterval(refreshTeams,30000);
-    return ()=>{cancelled=true;clearInterval(timer);};
-  },[teamWeekly,teamWeek]);
+    void refreshTeams();
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [teamWeekly, teamWeek]);
 
   useEffect(() => {
     const needsPlayerStats =
@@ -489,59 +497,43 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
       (activeTab === "stats" &&
         statsMode === "weekly" && !statsPreview.enabled && statsView !== "team");
 
-    if (!needsPlayerStats || gamesLoading) {
-      return;
-    }
+    if (!needsPlayerStats || gamesLoading) return;
 
     let checkCancelled = false;
+    const controller = new AbortController();
     async function loadPlayerStats() {
+      const week = selectedWeek ?? currentWeek ?? 1;
       try {
-        const response = await fetch(
-          selectedWeek === null
-            ? "/api/player-stats"
-            : `/api/player-stats?week=${selectedWeek}`
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            "Failed to load player stats"
-          );
-        }
-
-        const data = await response.json();
-
-        if (!checkCancelled) setStatsCheck((previous) => recordDataCheck(previous, String(selectedWeek ?? "latest"), true, Date.now()));
-
+        const data = await fetchCfbWeeklyPlayerStats(games, week, fetch, controller.signal);
+        if (checkCancelled) return;
+        setStatsCheck(previous => recordDataCheck(previous, String(week), true, Date.now()));
         setPlayerStats(data);
-        setMilestones(
-          detectMilestones(data)
-        );
+        setMilestones(detectMilestones(data));
       } catch (error) {
-        if (!checkCancelled) setStatsCheck((previous) => recordDataCheck(previous, String(selectedWeek ?? "latest"), false, Date.now()));
-        console.error(error);
+        if (!checkCancelled) {
+          setStatsCheck(previous => recordDataCheck(previous, String(selectedWeek ?? "latest"), false, Date.now()));
+          console.error(error);
+        }
       } finally {
-        setPlayerStatsLoading(false);
+        if (!checkCancelled) setPlayerStatsLoading(false);
       }
     }
 
-    loadPlayerStats();
-
-    const interval = setInterval(
-      loadPlayerStats,
-      30000
-    );
-
+    setPlayerStatsLoading(true);
+    void loadPlayerStats();
     return () => {
       checkCancelled = true;
-      clearInterval(interval);
+      controller.abort();
     };
   }, [
     activeTab,
     statsMode,
     statsView,
     selectedWeek,
+    currentWeek,
     statsPreview.enabled,
     gamesLoading,
+    gameStatusKey,
   ]);
 
   const gamesWithSignals = useMemo(() => {
@@ -1648,7 +1640,7 @@ const [allTimePeriod, setAllTimePeriod] = useState<"season" | "career" | "single
                 <div className="stats-panel-week-selector">
                   <span>Week</span>
                   {teamWeekly && <button aria-pressed={teamWeek===null} onClick={()=>setTeamWeek(null)}>Current Week</button>}
-                  {cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, !teamWeekly).map((week) => {
+                  {cfbRegularWeekOptions(teamWeekly ? Math.max(currentWeek??0,weeklyTeams?.week??0) : currentWeek, true).map((week) => {
                     return (
                       <button
                         key={week}

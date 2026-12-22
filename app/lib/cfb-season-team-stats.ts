@@ -60,7 +60,8 @@ export function formatCfbSeasonTeam(category:string,value:number) {
   if(!Number.isFinite(value))return '—';
   const unit=definition(category)?.unit;
   if(category==='turnover-margin')return `${value>0?'+':''}${value} turnover margin total`;
-  return `${value.toLocaleString('en-GB',{maximumFractionDigits:3})} ${unit??'reported value'}`;
+  const maximumFractionDigits=category==='scoring-offense'||category==='scoring-defense'?1:3;
+  return `${value.toLocaleString('en-GB',{maximumFractionDigits})} ${unit??'reported value'}`;
 }
 export function cfbSeasonTeamCoverage(stats:readonly SeasonStat[],category:string) {
   const rows=stats.filter(row=>row.type==='team'&&row.category===category),leaders=cfbSeasonTeamLeaders(stats,category);

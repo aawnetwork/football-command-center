@@ -14,7 +14,7 @@ export default function TeamStats({league}:{league:League}){
  const sourceGroup=league==='CFB'&&mode==='season'?group:'Offense';
  useEffect(()=>{
   const controller=new AbortController();
-  const stop=startTeamChecks({load:()=>loadTeamStats(league,mode,week,sourceGroup,fetch,controller.signal),clear:()=>{setData(null);setChecked(null);setFailed(false);},checking:setChecking,success:(value,time)=>{setData(value);setChecked(time);setFailed(false);},failure:()=>setFailed(true)});
+  const stop=startTeamChecks({load:()=>loadTeamStats(league,mode,week,sourceGroup,fetch,controller.signal),clear:()=>{setData(null);setChecked(null);setFailed(false);},checking:setChecking,success:(value,time)=>{setData(value);setChecked(time);setFailed(false);},failure:()=>setFailed(true),intervalMs:mode==='weekly'&&week!==''?null:30_000,stopWhen:value=>mode==='weekly'&&(value.refreshable===false||value.historical===true||value.snapshot===true)});
   return ()=>{stop();controller.abort();};
  },[league,mode,week,sourceGroup]);
  const ranked=rankTeamRows(data?.rows??[],metric,ascending,conference,search);
@@ -22,8 +22,7 @@ export default function TeamStats({league}:{league:League}){
  const groups=(['Offense','Defense','Other'] as Group[]).filter(g=>teamColumns(league,mode,g).length);
  function changeGroup(value:Group){setGroup(value);const column=defaultTeamColumn(league,mode,value);setMetric(column.id);setAscending(Boolean(column.lower));setCount(25);}
  function changeMode(value:Mode){setMode(value);const next=teamColumns(league,value,group);if(!next.length){setGroup('Offense');setMetric('total-offense');setAscending(false);}else{const column=league==='NFL'&&value==='season'&&group==='Defense'?defaultTeamColumn(league,value,group):next.find(c=>c.id===metric)??next[0];setMetric(column.id);setAscending(Boolean(column.lower));}setCount(25);}
- const available=data?.availableWeeks.length?data.availableWeeks:Array.from({length:league==='NFL'?18:16},(_,i)=>i+1);
- const weeks=[...new Set([...available,...(week?[Number(week)]:[])])].filter(value=>Number.isInteger(value)&&value>=1&&value<=(league==='NFL'?18:16)).sort((a,b)=>a-b);
+ const weeks:number[]=league==='CFB'?[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18];
  const status=[checking?'Checking…':failed?'Check failed':null,checked===null?null:`Last checked ${new Date(checked).toLocaleTimeString('en-GB')}`].filter(Boolean).join(' · ')||'Loading…';
  const cutoff=data?.cutoffs[metric]??[];
  const pending=ranked.population.filter(row=>row.pending).length;

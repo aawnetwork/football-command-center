@@ -1,0 +1,55 @@
+name: Pull Request Validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Tests, typecheck and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install pinned Cloudflare build tools for config typecheck
+        run: npm install --no-save --no-package-lock @opennextjs/cloudflare@1.20.7 wrangler@4.176.0
+
+      - name: Validate NFL production routing config without deployment
+        run: npx wrangler@4.176.0 deploy --dry-run --config workers/nfl-scoreboard/wrangler.production.jsonc --outdir .wrangler-production-out
+
+      - name: Generate Next.js route types
+        run: npx next typegen
+
+      - name: Run TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run NFL/CFB scoreboard regression tests
+        run: node --test tests/scoreboard-context.test.mjs
+
+      - name: Run repository test files
+        if: always() && !cancelled()
+        run: node --test tests/*.test.mjs
+
+      - name: Build Next.js production application
+        if: always() && !cancelled()
+        run: npm run build
