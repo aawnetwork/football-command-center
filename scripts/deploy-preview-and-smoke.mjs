@@ -22,14 +22,23 @@ function run(command, args, env = process.env) {
   });
 }
 
-const previewOutput = await run("npx", ["wrangler", "preview"]);
-const uniqueUrl = previewOutput.match(/Unique Deployment URL:\s*(https:\/\/\S+)/)?.[1];
-if (!uniqueUrl) {
-  throw new Error("Wrangler preview did not report a unique deployment URL; smoke test was not run.");
+// Workers Builds already deploys this branch to its isolated preview Worker.
+// Test that Worker directly so its preview-only runtime secrets are available.
+// Creating a second Wrangler preview here produced a different deployment that
+// did not inherit the branch preview's runtime secrets.
+const configuredUrl = process.env.AAW_CFB_PREVIEW_URL?.replace(/\/$/, "");
+let previewUrl = configuredUrl;
+
+if (!previewUrl) {
+  const previewOutput = await run("npx", ["wrangler", "preview"]);
+  previewUrl = previewOutput.match(/Unique Deployment URL:\s*(https:\/\/\S+)/)?.[1];
+  if (!previewUrl) {
+    throw new Error("Wrangler preview did not report a unique deployment URL; smoke test was not run.");
+  }
 }
 
-console.log("Running CFB weekly smoke tests against the unique preview deployment: " + uniqueUrl);
+console.log("Running CFB weekly smoke tests against the branch preview deployment: " + previewUrl);
 await run(process.execPath, ["scripts/smoke-test-cfb-weekly-preview.mjs"], {
   ...process.env,
-  AAW_CFB_PREVIEW_URL: uniqueUrl,
+  AAW_CFB_PREVIEW_URL: previewUrl,
 });
