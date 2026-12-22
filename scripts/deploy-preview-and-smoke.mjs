@@ -31,9 +31,9 @@ let previewUrl = configuredUrl;
 
 if (!previewUrl) {
   const previewOutput = await run("npx", ["wrangler", "preview"]);
-  previewUrl = previewOutput.match(/Unique Deployment URL:\s*(https:\/\/\S+)/)?.[1];
+  previewUrl = previewOutput.match(/Preview URL:\s*(https:\/\/\S+)/)?.[1];
   if (!previewUrl) {
-    throw new Error("Wrangler preview did not report a unique deployment URL; smoke test was not run.");
+    throw new Error("Wrangler preview did not report the branch Preview URL; smoke test was not run.");
   }
 }
 
