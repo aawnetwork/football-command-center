@@ -63,5 +63,5 @@ export async function loadCfbPreviousHighs(gameIds: string[], runtime: CfbHistor
   if(data.records.some((x:Record<string,unknown>)=>!x||Object.keys(x).sort().join()!==[...allowed].sort().join()||typeof x.source!=='string'||!ALLOWED_HISTORY_SOURCES.has(x.source)||!validCapturedAt(x.captured_at)))return [];
   if(data.records.some((x:PreviousHigh)=>!gameIds.includes(x.game_id)))return [];
   return data.records;
- }catch(error){ console.error('[cfb-history] Supabase history request failed.', error instanceof Error ? error.name : 'unknown'); return []; }// History availability must never break live ESPN statistics.
+ }catch(error){ const detail = error instanceof Error ? { name: error.name, message: error.message, cause: error.cause instanceof Error ? { name: error.cause.name, message: error.cause.message } : undefined } : { name: 'unknown', message: String(error) }; console.error('[cfb-history] Supabase history request failed.', detail); return []; }// History availability must never break live ESPN statistics.
 }
