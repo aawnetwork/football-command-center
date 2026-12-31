@@ -26,7 +26,7 @@ export function createWatchSelector(snapshot:WatchSeason,refs:readonly Connectio
   const cutoff=`${snapshot.season} season through Week ${snapshot.throughWeek}`;
   const qualification=`${snapshot.source}. Positions cover supported reported totals, not certified complete ${detail.identity.league==='CFB'?'national':'NFL'} rankings. Roster or statistical evidence does not confirm game participation.`;
   const output:Watch={players:[],comparisons:[],cutoff,qualification};
-  if(snapshot.season!==detail.identity.season||snapshot.phase!=='REG'||detail.week===null||detail.week<=snapshot.throughWeek)return output;
+  if(snapshot.season!==detail.identity.season||snapshot.phase!=='REG'||detail.week===null||(detail.phase==='REG'&&detail.week<=snapshot.throughWeek))return output;
   const teams=[detail.identity.away,detail.identity.home],homeConf=snapshot.teams[teams[1]]?.conferenceId,awayConf=snapshot.teams[teams[0]]?.conferenceId;
   const shared=homeConf&&homeConf===awayConf?homeConf:null;
   const options:WatchPlayer[]=[];
