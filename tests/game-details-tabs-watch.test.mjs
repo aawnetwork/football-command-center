@@ -15,6 +15,14 @@ test('all stages have three compact tabs and standard keyboard navigation',()=>{
  assert.deepEqual(detailTabs('scheduled'),['Comparison','Players to Watch','Recent Form']);assert.deepEqual(detailTabs('live'),['Team Stats','Player Leaders','Scoring']);assert.deepEqual(detailTabs('final'),['Final Stats','Standout Players','Scoring Summary']);
  assert.equal(detailTabKey('ArrowRight',2),0);assert.equal(detailTabKey('ArrowLeft',0),2);assert.equal(detailTabKey('Home',2),0);assert.equal(detailTabKey('End',0),2);assert.equal(detailTabKey('Enter',0),null);
 });
+test('postseason previews retain regular-season player context instead of comparing playoff week to regular-season cutoff',()=>{
+ const d=detail();d.phase='POST';d.week=1;
+ const postseason=createWatchSelector(snapshot())(d);
+ assert.equal(postseason.players.length,2);
+ assert.equal(postseason.players[0].stat.value,1000);
+ const regular={...d,phase:'REG'};
+ assert.equal(createWatchSelector(snapshot())(regular).players.length,0);
+});
 test('controlled conference #2 versus #4 has exact 60-yard gap, qualified ranks and no prediction',()=>{
  const watch=createWatchSelector(snapshot())(detail());assert.equal(watch.players.length,2);assert.equal(watch.players[0].stat.conferenceRank,2);assert.equal(watch.players[1].stat.conferenceRank,4);assert.equal(watch.comparisons[0].gap,60);assert.equal(watch.comparisons[0].scope,'Conference USA reported totals');assert.match(watch.qualification,/not certified complete national/);
 });
